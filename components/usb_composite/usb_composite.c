@@ -59,32 +59,47 @@ static esp_err_t audio_from_host_cb(uint8_t *buf, size_t len, void *ctx)
  * overloaded board loses audio but keeps running.
  *
  * Each block the host got as silence for either reason is counted, so that a
- * hole in its audio can be laid to this or cleared of it. A stream starting
- * looks the same as a block that is very late, and is not counted: ten
- * intervals late and more is the host having stopped recording, and so are
- * the blocks asked for early until the first one of that stream is made. */
+ * hole in its audio can be laid to this or cleared of it.
+ *
+ * A stream starting is neither held to the schedule nor counted. The audio
+ * component asks for a stream's first block the moment the host starts
+ * recording, wherever in a tick that falls, and for the rest on its ticks,
+ * and the first of those can run some milliseconds late behind the USB task.
+ * A schedule begun from either would leave the blocks that follow, asked
+ * for on time, looking early by up to half an interval, and one of them
+ * would be answered with silence. So the first few blocks of a stream are
+ * always made, and each starts the schedule afresh. A block ten intervals
+ * late and more is taken for a stream starting: once behind, the task is
+ * never left to fall that far. A host that stops recording and starts again
+ * inside that time is not told from a block out of its time, and may still
+ * count one. */
 #define MIC_RESTART_INTERVALS 10
+#define MIC_SETTLE_BLOCKS 4
 
 static _Atomic uint32_t s_mic_late, s_mic_early;
 
 static bool mic_block_due(size_t samples)
 {
     static int64_t due;
-    static bool starting = true; /* no block made yet since the stream started */
+    static unsigned settling; /* blocks still to be made before the schedule is held to */
     const int64_t interval = (int64_t)samples * 1000000 / CONFIG_UAC_SAMPLE_RATE;
     int64_t now = esp_timer_get_time();
+    if (now > due + MIC_RESTART_INTERVALS * interval) settling = MIC_SETTLE_BLOCKS;
+    if (settling) {
+        settling--;
+        due = now + interval;
+        return true;
+    }
     if (now + interval / 2 < due) { /* making up for lost time */
-        if (!starting) atomic_fetch_add(&s_mic_early, 1u);
+        atomic_fetch_add(&s_mic_early, 1u);
         return false;
     }
     if (now > due + interval) {
-        starting = now > due + MIC_RESTART_INTERVALS * interval;
-        if (!starting) atomic_fetch_add(&s_mic_late, 1u);
+        atomic_fetch_add(&s_mic_late, 1u);
         due = now + interval;
         return false;
     }
     due += interval;
-    starting = false;
     return true;
 }
 
