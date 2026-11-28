@@ -279,6 +279,12 @@ typedef struct {
 
     bool has_rssi; /* joined to a Wi-Fi network */
     int rssi_dbm;
+    /* the Wi-Fi channel the radio is on, which ESP-NOW shares, and the access
+     * point joined: two boards on one network name can be on different ones
+     * (0 and false where there is no Wi-Fi, or it is not known) */
+    uint8_t wifi_channel;
+    bool has_wifi_ap;
+    uint8_t wifi_ap[6];
 } console_sample_t;
 
 /* One snapshot: PTT and its sources, the receive channel's status, the

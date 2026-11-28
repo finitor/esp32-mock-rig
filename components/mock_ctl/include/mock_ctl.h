@@ -180,6 +180,9 @@ typedef struct {
     uint32_t wifi_drops;
     uint32_t wifi_down_s; /* without a connection, as a station */
     uint32_t uptime_s;
+    uint8_t wifi_channel; /* the channel Wi-Fi and the link are on; 0 while not known */
+    bool wifi_has_ap;     /* joined, and to this access point */
+    uint8_t wifi_ap[6];   /* its address (BSSID) */
 } mock_ctl_board_status_t;
 
 typedef struct {

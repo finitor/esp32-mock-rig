@@ -209,6 +209,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
       <div class="card"><h3>CAT and board</h3>
         <div class="kv"><span>CAT frames</span><span class="num" id="frames"></span></div>
         <div class="kv"><span>Wi-Fi signal</span><span class="num" id="rssi"></span></div>
+        <div class="kv" id="wchrow"><span>Wi-Fi channel</span><span class="num" id="wch"></span></div>
         <div class="kv"><span>Up</span><span class="num" id="up"></span></div>
       </div>
     </div>
@@ -579,6 +580,8 @@ function update(t) {
   }
   $("frames").textContent = t.cat.ok + " OK, " + t.cat.ng + " refused, " + t.cat.dropped + " bad";
   $("rssi").textContent = t.rssi == null ? "own network" : t.rssi + " dBm";
+  $("wchrow").hidden = !t.wifi;
+  if (t.wifi) $("wch").textContent = t.wifi.channel + (t.wifi.ap ? ", access point " + t.wifi.ap : "");
   $("up").textContent = fmtUp(t.t);
 
   hist.push({ t: t.t, tx: t.audio.tx ? t.audio.tx.rms : null, rx: t.audio.rx ? t.audio.rx.rms : null, ptt: t.ptt.on });
@@ -987,8 +990,9 @@ setInterval(() => {
 async function loadWifi() {
   try {
     const w = await api("GET", "/api/wifi");
-    $("wifinow").textContent = w.mode === "station" ? "joined to " + w.ssid + ", " + w.ip
-      : w.mode === "ap" ? "hosting its own network " + w.ssid + ", " + w.ip : w.mode;
+    const ch = w.channel ? ", channel " + w.channel : "";
+    $("wifinow").textContent = w.mode === "station" ? "joined to " + w.ssid + ", " + w.ip + ch
+      : w.mode === "ap" ? "hosting its own network " + w.ssid + ", " + w.ip + ch : w.mode;
     if (document.activeElement !== $("ssid")) $("ssid").value = w.join || "";
   } catch (e) { $("wifinow").textContent = "unknown"; }
 }

@@ -351,15 +351,26 @@ def show(port):
         board = None
     if board is None:
         print("  board       not reported by this mock")
-    elif len(board) != 13:
+    elif len(board) not in (13, 26):
         raise ValueError("unexpected board status reply")
     else:
         reason, fails, restarts, drops, down, uptime = (from_bcd(board[1 + 2 * i:3 + 2 * i]) for i in range(6))
         flags = board[0]
+        # Firmware since Nov 28, 2026 adds the channel and the access point:
+        # two boards joined to one network name can be on different ones,
+        # and then the link between them does not pass.
+        where = ""
+        if len(board) == 26:
+            channel, digits = from_bcd(board[13:14]), board[14:26]
+            if any(d > 0x0F for d in digits):
+                raise ValueError("unexpected access point address in the board status")
+            ap = ":".join("%x%x" % (digits[i], digits[i + 1]) for i in range(0, 12, 2))
+            if channel:
+                where = " on channel %d" % channel + (", access point " + ap if any(digits) else "")
         if flags & BOARD_WIFI_HOSTING:
-            wifi = "Wi-Fi hosting its own network"
+            wifi = "Wi-Fi hosting its own network" + where
         elif flags & BOARD_WIFI_JOINED:
-            wifi = "Wi-Fi joined"
+            wifi = "Wi-Fi joined" + where
         else:
             wifi = "Wi-Fi NOT joined for %d s, %d attempts failed" % (down, fails)
         why = ""

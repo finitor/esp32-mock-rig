@@ -186,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(*self.ask(path[5:]))
         elif path == "/api/wifi":
             self.reply(200, json.dumps({"name": "mockradio-sim" + self.board, "mode": "simulator, no Wi-Fi",
-                                        "ssid": "", "ip": "", "join": ""}))
+                                        "ssid": "", "ip": "", "join": "", "ap": "", "channel": 0}))
         elif path in ("/sim/play", "/sim/key"):
             on = query == "on=1"
             if path == "/sim/key":

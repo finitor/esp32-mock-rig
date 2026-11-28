@@ -503,19 +503,26 @@ static void test_board_status(void)
 
     const mock_ctl_board_t board = {.status = board_status};
     mock_ctl_set_board(&g_ctl, &board);
-    /* Joined, linked, nothing gone wrong, up 2 h 5 min. */
+    /* Joined, linked, nothing gone wrong, up 2 h 5 min, on channel 11 with
+     * access point 3c:fd:fe:09:a0:1b: FD and FE go as hex digits. */
     g_board = (mock_ctl_board_status_t){.flags = MOCK_CTL_BOARD_WIFI_JOINED | MOCK_CTL_BOARD_LINK_PEER,
-                                        .uptime_s = 7500};
-    EXPECT("fe fe f0 e0 70 fd", "fe fe e0 f0 70 05 00 00 00 00 00 00 00 00 00 00 01 25 fd");
+                                        .uptime_s = 7500, .wifi_channel = 11, .wifi_has_ap = true,
+                                        .wifi_ap = {0x3c, 0xfd, 0xfe, 0x09, 0xa0, 0x1b}};
+    EXPECT("fe fe f0 e0 70 fd", "fe fe e0 f0 70 05 00 00 00 00 00 00 00 00 00 00 01 25 11 "
+                                "03 0c 0f 0d 0f 0e 00 09 0a 00 01 0b fd");
     /* Off the network for 3 min after a beacon timeout (reason 200), 41
      * attempts failed, Wi-Fi restarted once, 2 drops in all. */
     g_board = (mock_ctl_board_status_t){.wifi_reason = 200, .wifi_fails = 41, .wifi_restarts = 1, .wifi_drops = 2,
                                         .wifi_down_s = 180, .uptime_s = 7500};
-    EXPECT("fe fe f0 e0 70 fd", "fe fe e0 f0 70 00 02 00 00 41 00 01 00 02 01 80 01 25 fd");
-    /* Hosting; large numbers stop at 9999. */
+    EXPECT("fe fe f0 e0 70 fd", "fe fe e0 f0 70 00 02 00 00 41 00 01 00 02 01 80 01 25 00 "
+                                "00 00 00 00 00 00 00 00 00 00 00 00 fd");
+    /* Hosting, on its own channel with no access point but itself; large
+     * numbers stop at 9999, and an address is not sent without has_ap. */
     g_board = (mock_ctl_board_status_t){.flags = MOCK_CTL_BOARD_WIFI_HOSTING, .wifi_fails = 123456,
-                                        .uptime_s = 0xFFFFFFFFu};
-    EXPECT("fe fe f0 e0 70 fd", "fe fe e0 f0 70 02 00 00 99 99 00 00 00 00 00 00 99 99 fd");
+                                        .uptime_s = 0xFFFFFFFFu, .wifi_channel = 1,
+                                        .wifi_ap = {1, 2, 3, 4, 5, 6}};
+    EXPECT("fe fe f0 e0 70 fd", "fe fe e0 f0 70 02 00 00 99 99 00 00 00 00 00 00 99 99 01 "
+                                "00 00 00 00 00 00 00 00 00 00 00 00 fd");
     /* Read only. */
     EXPECT("fe fe f0 e0 70 01 fd", NG);
     mock_ctl_set_board(&g_ctl, NULL);

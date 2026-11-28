@@ -22,6 +22,9 @@ typedef struct {
     char ip[16];
     bool has_rssi;
     int rssi_dbm;
+    uint8_t channel;  /* the Wi-Fi channel the radio is on, and ESP-NOW with it; 0 while not known */
+    bool has_ap;      /* joined, and to this access point */
+    uint8_t ap[6];    /* its address (BSSID): one network name can be many access points, on different channels */
     uint32_t last_reason; /* why the last attempt or connection ended: ESP-IDF's wifi_err_reason_t, 0 for none */
     uint32_t fails;       /* attempts that failed since the last connection */
     uint32_t restarts;    /* times Wi-Fi was restarted because it could not rejoin */

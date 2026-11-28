@@ -852,7 +852,7 @@ static void test_telemetry(void)
              "\"skipped\":null},"
              "\"channel\":{\"muted\":false,\"level\":null,\"gain\":0.0,\"limited\":false},"
              "\"parrot\":{\"state\":\"idle\",\"recorded\":0.0,\"capacity\":2.0,\"truncated\":false},"
-             "\"clips\":null,\"link\":null,\"rssi\":null}",
+             "\"clips\":null,\"link\":null,\"rssi\":null,\"wifi\":null}",
              (unsigned long)gen);
     CHECK_STR(g_buf, want);
 
@@ -894,6 +894,9 @@ static void test_telemetry(void)
     s.skipped_early = 14;
     s.has_rssi = true;
     s.rssi_dbm = -57;
+    s.wifi_channel = 6;
+    s.has_wifi_ap = true;
+    memcpy(s.wifi_ap, (const uint8_t[]){0x3c, 0xfd, 0xfe, 0x09, 0xa0, 0x1b}, 6);
     CHECK(console_telemetry_json(&g_ctl, &s, g_buf, sizeof g_buf) > 0);
     CHECK(json_valid(g_buf));
     CHECK_HAS(g_buf, "\"hamlib\":0,\"kept\":false,\"host\":true,\"ptt\":{\"on\":true,\"cat\":true,\"line\":false,\"vox\":false,\"panel\":false},");
@@ -906,7 +909,7 @@ static void test_telemetry(void)
                      "\"skipped\":{\"late\":13,\"early\":14}},");
     CHECK_HAS(g_buf, "\"channel\":{\"muted\":true,");
     CHECK_HAS(g_buf, "\"parrot\":{\"state\":\"recording\",\"recorded\":0.5,\"capacity\":2.0,\"truncated\":false},");
-    CHECK_HAS(g_buf, "\"clips\":null,\"link\":null,\"rssi\":-57}");
+    CHECK_HAS(g_buf, "\"clips\":null,\"link\":null,\"rssi\":-57,\"wifi\":{\"channel\":6,\"ap\":\"3c:fd:fe:09:a0:1b\"}}");
     CHECK(ae_config_gen(&g_engine) != gen);
 
     /* The link: alone, then with a peer and every counter set. */
@@ -929,7 +932,8 @@ static void test_telemetry(void)
     CHECK_HAS(g_buf, "\"link\":{\"state\":\"receiving\",\"peer\":\"mock\\\"radio-0002\",\"peer_rx\":7074000,"
                      "\"peer_tx\":7076000,\"peer_keyed\":true,\"rssi\":-61,\"buffer\":35,\"target\":30,\"sent\":1,"
                      "\"send_failed\":2,\"received\":3,\"lost\":4,\"late\":5,\"off_frequency\":6,\"underruns\":7,"
-                     "\"overruns\":8,\"dropped\":9,\"repeated\":10,\"skipped\":11,\"shared\":true,\"leads\":false},\"rssi\":-57}");
+                     "\"overruns\":8,\"dropped\":9,\"repeated\":10,\"skipped\":11,\"shared\":true,\"leads\":false},\"rssi\":-57,"
+                     "\"wifi\":{\"channel\":6,\"ap\":\"3c:fd:fe:09:a0:1b\"}}");
     s.link.state = LINK_OFF_FREQUENCY;
     CHECK(console_telemetry_json(&g_ctl, &s, g_buf, sizeof g_buf) > 0);
     CHECK_HAS(g_buf, "\"state\":\"off frequency\"");

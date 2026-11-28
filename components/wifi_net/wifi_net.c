@@ -328,6 +328,18 @@ void wifi_net_status(wifi_net_status_t *st)
     strlcpy(st->ssid, s_hosting ? s_name : s_join, sizeof st->ssid);
     if (s_hosting || s_connected) strlcpy(st->ip, s_ip, sizeof st->ip);
     if (s_connected && !s_hosting) st->has_rssi = esp_wifi_sta_get_rssi(&st->rssi_dbm) == ESP_OK;
+    if (s_hosting || s_connected) {
+        uint8_t primary = 0;
+        wifi_second_chan_t second;
+        if (esp_wifi_get_channel(&primary, &second) == ESP_OK) st->channel = primary;
+    }
+    if (s_connected && !s_hosting) {
+        wifi_ap_record_t ap;
+        if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+            st->has_ap = true;
+            memcpy(st->ap, ap.bssid, sizeof st->ap);
+        }
+    }
     st->last_reason = s_last_reason;
     st->fails = s_fails;
     st->restarts = s_restarts;

@@ -311,6 +311,9 @@ static void board_status(void *ctx, mock_ctl_board_status_t *st)
     st->wifi_restarts = w.restarts;
     st->wifi_drops = w.drops;
     st->wifi_down_s = w.down_s;
+    st->wifi_channel = w.channel;
+    st->wifi_has_ap = w.has_ap;
+    memcpy(st->wifi_ap, w.ap, sizeof st->wifi_ap);
 #endif
 #ifdef HAVE_LINK
     link_status_t l;

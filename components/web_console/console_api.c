@@ -1422,6 +1422,18 @@ size_t console_telemetry_json(mock_ctl_t *m, const console_sample_t *s, char *bu
     } else {
         out_f(&o, "null");
     }
+    out_f(&o, ",\"wifi\":");
+    if (s->wifi_channel) {
+        out_f(&o, "{\"channel\":%u,\"ap\":", (unsigned)s->wifi_channel);
+        if (s->has_wifi_ap) {
+            const uint8_t *a = s->wifi_ap;
+            out_f(&o, "\"%02x:%02x:%02x:%02x:%02x:%02x\"}", a[0], a[1], a[2], a[3], a[4], a[5]);
+        } else {
+            out_f(&o, "null}");
+        }
+    } else {
+        out_f(&o, "null");
+    }
     out_f(&o, "}");
     return out_done(&o);
 }

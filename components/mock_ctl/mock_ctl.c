@@ -475,17 +475,25 @@ static int32_t capped(uint32_t v)
 }
 
 /* 70: flags; then the last Wi-Fi reason, failed attempts, restarts, drops,
- * seconds without Wi-Fi and minutes up, each 2 BCD bytes, 9999 at most. */
+ * seconds without Wi-Fi and minutes up, each 2 BCD bytes, 9999 at most;
+ * then the Wi-Fi channel, 1 BCD byte, 00 while not known; then the access
+ * point's address, 12 bytes of one hex digit each (a byte of it could be FD
+ * or FE, which a CI-V frame cannot carry), all 00 when there is none. */
 static void cmd_board_status(mock_ctl_t *m, civ_t *c, const civ_frame_t *f)
 {
     mock_ctl_board_status_t st;
-    uint8_t p[2 + 2 * 6] = {MOCK_CTL_BOARD_STATUS};
+    uint8_t p[2 + 2 * 6 + 1 + 12] = {MOCK_CTL_BOARD_STATUS};
     memset(&st, 0, sizeof st);
     m->board.status(m->board.ctx, &st);
     p[1] = st.flags;
     const uint32_t v[6] = {st.wifi_reason, st.wifi_fails, st.wifi_restarts, st.wifi_drops, st.wifi_down_s,
                            st.uptime_s / 60u};
     for (int i = 0; i < 6; i++) put_num(&p[2 + 2 * i], capped(v[i]), 2, false);
+    put_num(&p[14], st.wifi_channel > 99 ? 99 : st.wifi_channel, 1, false);
+    for (int i = 0; i < 6; i++) {
+        p[15 + 2 * i] = (uint8_t)(st.wifi_has_ap ? st.wifi_ap[i] >> 4 : 0);
+        p[16 + 2 * i] = (uint8_t)(st.wifi_has_ap ? st.wifi_ap[i] & 0x0F : 0);
+    }
     civ_reply(c, f, p, sizeof p);
 }
 

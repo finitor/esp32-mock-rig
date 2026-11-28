@@ -7,6 +7,7 @@
 #include "web_console.h"
 
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "esp_http_server.h"
@@ -252,6 +253,9 @@ static void build_telemetry(void)
     wifi_net_status(&net);
     s.has_rssi = net.has_rssi;
     s.rssi_dbm = net.rssi_dbm;
+    s.wifi_channel = net.channel;
+    s.has_wifi_ap = net.has_ap;
+    memcpy(s.wifi_ap, net.ap, sizeof s.wifi_ap);
     s_telemetry_len = console_telemetry_json(s_cfg.ctl, &s, s_telemetry, sizeof s_telemetry);
 }
 
@@ -407,13 +411,22 @@ static esp_err_t ws_scope_opened(httpd_req_t *req)
 
 static esp_err_t get_wifi(httpd_req_t *req)
 {
-    static const char *const keys[] = {"name", "mode", "ssid", "ip", "join"};
+    static const char *const keys[] = {"name", "mode", "ssid", "ip", "join", "ap"};
     wifi_net_status_t net;
+    char ap[18] = "";
     wifi_net_status(&net);
+    if (net.has_ap) {
+        snprintf(ap, sizeof ap, "%02x:%02x:%02x:%02x:%02x:%02x", net.ap[0], net.ap[1], net.ap[2], net.ap[3], net.ap[4],
+                 net.ap[5]);
+    }
     const char *const values[] = {
-        wifi_net_name(), net.hosting ? "ap" : net.connected ? "station" : "joining", net.ssid, net.ip, net.join,
+        wifi_net_name(), net.hosting ? "ap" : net.connected ? "station" : "joining", net.ssid, net.ip, net.join, ap,
     };
-    size_t len = console_strings_json(keys, values, 5, s_json, sizeof s_json);
+    size_t len = console_strings_json(keys, values, 6, s_json, sizeof s_json);
+    /* and the channel, a number: 0 while it is not known */
+    if (len > 0 && len + 24 < sizeof s_json) {
+        len += (size_t)snprintf(s_json + len - 1, sizeof s_json - len + 1, ",\"channel\":%u}", (unsigned)net.channel) - 1;
+    }
     return send_json(req, "200 OK", s_json, len);
 }
 
