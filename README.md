@@ -89,7 +89,7 @@ make -C host rigctl
 
 ## Using it
 
-Point the modem program at the board's serial port and sound card as you would for the real radio: Hamlib model 3085 for the IC-705, or 3088 for the G90. The serial speed doesn't matter.
+Point the modem program at the board's serial port and sound card as you would for the real radio: Hamlib model 3085 for the IC-705, or 3088 for the G90. The serial speed doesn't matter. Another CI-V radio can be added as a module of its own: see [ADDING_A_RADIO.md](ADDING_A_RADIO.md).
 
 ```bash
 rigctl -m 3085 -r /dev/ttyACM0
@@ -150,6 +150,7 @@ make -C host radio-sim
 | File | Purpose |
 | --- | --- |
 | [DESIGN.md](DESIGN.md) | The living design: architecture, USB and CAT details, the bring-up on hardware, decision log, open questions |
+| [ADDING_A_RADIO.md](ADDING_A_RADIO.md) | How to add another radio to imitate: the module to write, where to register it, and how to test it |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents working in this repository |
 | [HANDOFF.md](HANDOFF.md) | The original project handoff, kept as a snapshot |
 
