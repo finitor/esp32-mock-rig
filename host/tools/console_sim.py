@@ -316,17 +316,21 @@ def check(port, port_b, sim, cat):
     call("GET", "/sim/key?on=1")
     call("GET", "/sim/play?on=1")
     time.sleep(1.0)
-    status, body = call("GET", "/api/telemetry")
-    t = json.loads(body)
-    expect("telemetry shows the transmission", status == 200 and t["ptt"]["on"] and t["ptt"]["cat"]
-           and t["parrot"]["state"] == "recording" and t["audio"]["tx"] and t["audio"]["tx"]["rms"] > -20)
+
+    # Audio each way is null until a level has been measured, which a loaded machine can be late with.
+    def transmitting():
+        t = json.loads(call("GET", "/api/telemetry")[1])
+        return (t["ptt"]["on"] and t["ptt"]["cat"] and t["parrot"]["state"] == "recording"
+                and t["audio"]["tx"] and t["audio"]["tx"]["rms"] > -20)
+
+    soon("telemetry shows the transmission", transmitting)
     call("GET", "/sim/key?on=0")
     call("GET", "/sim/play?on=0")
 
     def replaying():
         t = json.loads(call("GET", "/api/telemetry")[1])
         return (not t["ptt"]["on"] and t["parrot"]["state"] == "playing" and t["audio"]["tx"] is None
-                and t["audio"]["rx"]["rms"] > -20)
+                and t["audio"]["rx"] and t["audio"]["rx"]["rms"] > -20)
 
     soon("the parrot replays it", replaying)
     soon("replay on request", lambda: call("POST", "/api/replay")[0] == 200)
@@ -557,9 +561,13 @@ def check(port, port_b, sim, cat):
     call("GET", "/sim/key?on=1")
     call("GET", "/sim/play?on=1")
     time.sleep(1.0)
-    t = telemetry_b()
-    expect("board B hears board A", t["link"]["state"] == "receiving" and t["link"]["peer_keyed"]
-           and t["link"]["received"] > 50 and t["link"]["lost"] == 0 and t["audio"]["rx"]["rms"] > -20)
+
+    def hears_a():
+        t = telemetry_b()
+        return (t["link"]["state"] == "receiving" and t["link"]["peer_keyed"] and t["link"]["received"] > 50
+                and t["link"]["lost"] == 0 and t["audio"]["rx"] and t["audio"]["rx"]["rms"] > -20)
+
+    soon("board B hears board A", hears_a)
     t = json.loads(call("GET", "/api/telemetry")[1])
     expect("board A is sending and hears nothing", t["link"]["state"] == "sending" and t["link"]["sent"] > 50
            and t["channel"]["muted"])
@@ -569,7 +577,7 @@ def check(port, port_b, sim, cat):
     def off_frequency():
         t = telemetry_b()
         return (t["link"]["state"] == "off frequency" and t["link"]["off_frequency"] > 20
-                and t["audio"]["rx"]["rms"] < -60)
+                and t["audio"]["rx"] and t["audio"]["rx"]["rms"] < -60)
 
     soon("not heard on another frequency", off_frequency)
     status, body = call("POST", "/api/settings", '{"match":"off"}', board_base=base_b)
