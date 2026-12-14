@@ -1,0 +1,107 @@
+# Checks that need no board: the host tests on Linux and macOS, real Hamlib
+# against each personality, and the firmware build. What a board does (USB
+# enumeration, audio, Wi-Fi, the link) is not checked here; see AGENTS.md.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: Host tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Versions
+        run: cc --version && python3 --version
+      - name: Build everything
+        run: make -C host -j4 -k all
+      - name: Unit tests
+        run: make -C host test
+      - name: mockctl.py against the mock's controls
+        run: make -C host mockctl
+      - name: Web console's interface
+        run: make -C host console
+
+  # The expected values belong to a Hamlib version, so it is built from its
+  # release, not taken from a package that moves.
+  hamlib:
+    name: Hamlib's rigctl
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HAMLIB_VERSION: 4.7.2
+      HAMLIB_SHA256: ae1fcf2dbc80ea0786ea8f047b09399c3f7737d1930442f61a031708ed33e88f
+    steps:
+      - uses: actions/checkout@v7
+      - name: Hamlib from the cache
+        id: hamlib
+        uses: actions/cache@v6
+        with:
+          path: ~/hamlib
+          key: hamlib-${{ env.HAMLIB_VERSION }}-ubuntu-24.04-v1
+      - name: Build Hamlib
+        if: steps.hamlib.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://github.com/Hamlib/Hamlib/releases/download/${HAMLIB_VERSION}/hamlib-${HAMLIB_VERSION}.tar.gz"
+          echo "${HAMLIB_SHA256}  hamlib-${HAMLIB_VERSION}.tar.gz" | sha256sum -c -
+          tar xzf "hamlib-${HAMLIB_VERSION}.tar.gz"
+          cd "hamlib-${HAMLIB_VERSION}"
+          ./configure --prefix="$HOME/hamlib" --disable-static --without-cxx-binding --without-libusb --without-readline > /dev/null
+          make -j4 > /dev/null
+          make install > /dev/null
+      - name: rigctl as each radio
+        run: |
+          export PATH="$HOME/hamlib/bin:$PATH" LD_LIBRARY_PATH="$HOME/hamlib/lib"
+          rigctl --version
+          make -C host rigctl
+      - name: What Hamlib sent
+        if: failure()
+        run: tail -n 200 host/build/rigctl_pty.log
+
+  # Three builds cover every choice of link and of the radio at first start.
+  firmware:
+    name: Firmware (ESP32-S3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container: espressif/idf:v5.5.6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh" > /dev/null
+          build() { # <name> <menuconfig choices...>
+            name=$1; shift
+            printf '%s=y\n' "$@" > "$RUNNER_TEMP/$name.defaults"
+            echo "::group::$name: $*"
+            idf.py -B "build-ci/$name" -D SDKCONFIG="build-ci/$name.sdkconfig" \
+              -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;$RUNNER_TEMP/$name.defaults" build
+            echo "::endgroup::"
+            for choice in "$@"; do grep -qx "$choice=y" "build-ci/$name.sdkconfig" || { echo "$choice was not taken"; exit 1; }; done
+            python3 host/tools/check_usb_descriptors.py "build-ci/$name/usb_mock_radio.elf"
+          }
+          mkdir -p build-ci
+          build espnow CONFIG_MOCK_LINK_ESPNOW CONFIG_MOCK_RIG_IC705
+          build uart CONFIG_MOCK_LINK_UART CONFIG_MOCK_RIG_G90
+          build nolink CONFIG_MOCK_LINK_NONE CONFIG_MOCK_RIG_FT991A
+      - name: The components are the ones locked
+        run: git diff --exit-code dependencies.lock

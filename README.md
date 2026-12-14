@@ -1,5 +1,7 @@
 # esp32-mock-rig
 
+[![CI](https://github.com/finitor/esp32-mock-rig/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/finitor/esp32-mock-rig/actions/workflows/ci.yml)
+
 A ham radio that isn't one. ESP32-S3 firmware that plugs into a computer or an Android phone over USB and shows up as a transceiver with a built-in sound card and CAT port, an Icom IC-705, a Xiegu G90 or a Yaesu FT-991A, so any software that drives a radio through Hamlib, or speaks its CAT protocol itself, and takes audio from a sound card (WSJT-X, fldigi, VARA, Data2G and the like) drives it exactly as it would a real rig. Nothing in the firmware is specific to one modem. There is no RF. What the mock adds is a controllable channel: loopback, a parrot that plays your transmission back, noise at a set SNR, HF fading, and a link between two boards, so that two stations on one bench can hold a real ARQ session over a fake radio path.
 
 ![The web console: the radio imitated, chosen in the header (here an Icom IC-705), and its front panel with VFOs, mode and filter, switches, levels and meters](docs/images/console-radio-panel.png)

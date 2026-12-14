@@ -63,6 +63,8 @@ make -C host console
 
 Run the first after any change under `components/`, the second after any change to `components/cat_civ`, `components/cat_yaesu` or a personality, the third (needs only `python3`) after any change to `components/mock_ctl` or `host/tools/mockctl.py`, and the fourth after any change to `components/mock_ctl`, `components/web_console`, `components/link`, `components/cat_civ`, `components/cat_yaesu` or a personality. The fourth checks the console's JSON interface, the front panel against CAT, the simulator's CAT serial port, the waterfall's rows, and two simulated boards hearing each other over the link, through a host simulator; it does not run `web_console.c`, `wifi_net.c`, `link_espnow.c` or `link_uart.c`, which only the firmware build compiles. After a change to a link transport or to a `Kconfig` choice, build the firmware for each choice of `MOCK_LINK` (ESP-NOW, UART, none), not only the default.
 
+CI (`.github/workflows/ci.yml`, on every push and pull request) runs these on Linux, all but the Hamlib check on macOS, and builds the firmware with each choice of `MOCK_LINK` and of the radio at first start. It has no board. Its Hamlib is 4.7.2, built from the release: when the expected values in `rigctl_check.sh` move to another version, change it there too, as with ESP-IDF's version in the container's tag.
+
 After a change to the console's page, look at it in a browser. This serves two simulated boards joined by the link, board A at `http://localhost:8080` and board B at `http://localhost:8081`:
 
 ```bash
