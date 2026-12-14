@@ -163,7 +163,7 @@ static void test_round_trip(void)
 
 static void test_gauss(void)
 {
-    enum { N = 200000 };
+    const int N = 200000;
     dsp_rng_t r;
     dsp_rng_seed(&r, 12345);
     double s1 = 0, s2 = 0, s4 = 0, lag = 0, prev = 0;
@@ -502,7 +502,7 @@ static void test_fade_shift(void)
 static size_t fade_envelope(uint32_t seed, uint32_t spread_chz, uint32_t delay, double tone, size_t blocks,
                             double *env_re, double *env_im)
 {
-    enum { AMP_IN = 8000 };
+    const int AMP_IN = 8000;
     static int16_t in[ENV_BLOCK], out[ENV_BLOCK];
     static double ref_c[ENV_BLOCK], ref_s[ENV_BLOCK];
     dsp_fade_t f;

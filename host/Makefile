@@ -12,7 +12,8 @@
 CC      ?= cc
 CFLAGS  ?= -std=c11 -O1 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror
 CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer
-CPPFLAGS = -I../components/cat_civ/include -I../components/rig_ic705/include -I../components/rig_g90/include -I../components/cat_yaesu/include \
+# glibc hides M_PI and the terminal calls under -std=c11 without it; macOS ignores it
+CPPFLAGS = -D_DEFAULT_SOURCE -I../components/cat_civ/include -I../components/rig_ic705/include -I../components/rig_g90/include -I../components/cat_yaesu/include \
            -I../components/rig_ft991a/include -I../components/audio_dsp/include \
            -I../components/audio_engine/include -I../components/mock_ctl/include -I../components/ui/include \
            -I../components/web_console/include -I../components/link/include \

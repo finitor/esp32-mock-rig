@@ -314,7 +314,7 @@ static void test_status(void)
     ae_rx_process(&g_engine, in, out, N);
     double sum = 0.0;
     for (size_t i = 0; i < N; i++) sum += (double)out[i] * out[i];
-    float out_dbfs = 10.0f * log10f((float)(sum / N) / (32768.0f * 32768.0f));
+    float out_dbfs = 10.0f * log10f((float)(sum / (double)N) / (32768.0f * 32768.0f));
     CHECK(near(out_dbfs, -40.0f, 0.5f));
 
     /* A source too quiet to reach the SNR within the gain limit. */

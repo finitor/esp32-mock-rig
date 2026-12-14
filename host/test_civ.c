@@ -841,7 +841,7 @@ static void test_ft991a_items(void)
     for (size_t i = 0; i < t->n_items; i++) {
         const yaesu_item_t *it = &t->items[i];
         int step = it->step ? it->step : 1;
-        char set[24], get[8];
+        char set[300], get[8]; /* set: room for any digit count, or gcc warns */
         CHECK(it->lo < it->hi && (it->store != YAESU_LEVEL || it->hi - it->lo <= 255));
         snprintf(get, sizeof get, "%s;", it->cmd);
         /* A value at power-up that CAT could also set. */
