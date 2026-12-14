@@ -82,9 +82,9 @@
  *                   front panel (the web console's); 00 = receiving
  *
  *   60 <2>        the radio imitated, as its Hamlib model number in BCD:
- *                 30 85 the IC-705, 30 88 the G90. Setting it is switching
- *                 one radio off and the other on: the new one starts from
- *                 its power-up state. Refused for a model the mock does not
+ *                 30 85 the IC-705, 30 88 the G90, 10 35 the FT-991A.
+ *                 Setting it is switching one radio off and the other on:
+ *                 the new one starts from its power-up state. Refused for a model the mock does not
  *                 have. It is not one of the settings 01 puts back.
  *
  */

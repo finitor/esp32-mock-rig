@@ -11,6 +11,7 @@
 #include "cat_civ.h"
 #include "console_api.h"
 #include "mock_ctl.h"
+#include "rig_ft991a.h"
 #include "rig_g90.h"
 #include "rig_ic705.h"
 
@@ -544,7 +545,7 @@ static void test_info(void)
 /* The radio imitated: listed, shown, and changed. */
 static void test_personality(void)
 {
-    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90};
+    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90, &rig_ft991a};
     const console_info_t info = {.name = "mockradio-1a2b", .rig = "ignored", .hamlib_model = 1};
     console_sample_t s;
     memset(&s, 0, sizeof s);
@@ -554,11 +555,11 @@ static void test_personality(void)
     CHECK(console_rig_apply(&g_ctl, "{\"hamlib\":3088}", g_err, sizeof g_err) == CONSOLE_UNAVAILABLE);
     CHECK_STR(g_err, "the mock has no personality for Hamlib model 3088");
 
-    mock_ctl_set_rigs(&g_ctl, &g_civ, rigs, 2, NULL, NULL);
+    mock_ctl_set_rigs(&g_ctl, &g_civ, rigs, 3, NULL, NULL);
     CHECK(console_info_json(&g_ctl, &info, g_buf, sizeof g_buf) > 0);
     CHECK(json_valid(g_buf));
     CHECK_HAS(g_buf, "\"rig\":\"Icom IC-705\",\"hamlib\":3085,\"rigs\":[{\"name\":\"Icom IC-705\",\"hamlib\":3085},"
-                     "{\"name\":\"Xiegu G90\",\"hamlib\":3088}],\"parrot_capacity\":");
+                     "{\"name\":\"Xiegu G90\",\"hamlib\":3088},{\"name\":\"Yaesu FT-991A\",\"hamlib\":1035}],\"parrot_capacity\":");
     CHECK(console_telemetry_json(&g_ctl, &s, g_buf, sizeof g_buf) > 0);
     CHECK_HAS(g_buf, ",\"hamlib\":3085,\"kept\":false,\"host\":");
 
@@ -817,6 +818,8 @@ static void test_mode_names(void)
     CHECK_STR(name, "RTTY-R");
     console_mode_name(0x17, false, name, sizeof name);
     CHECK_STR(name, "DV");
+    console_mode_name(CIV_MODE_C4FM, false, name, sizeof name);
+    CHECK_STR(name, "C4FM");
     console_mode_name(0x3c, false, name, sizeof name);
     CHECK_STR(name, "3C");
     char tiny[3];
@@ -1137,7 +1140,7 @@ static const char *cat(const char *hex)
 
 static void test_front_panel(void)
 {
-    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90};
+    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90, &rig_ft991a};
     console_sample_t s;
     ae_ptt_t ptt;
     memset(&s, 0, sizeof s);
@@ -1145,16 +1148,16 @@ static void test_front_panel(void)
     fresh();
     /* A mock that was given no radio has no panel to change. */
     CHECK(panel("{\"freq\":7074000}") == CONSOLE_UNAVAILABLE);
-    mock_ctl_set_rigs(&g_ctl, &g_civ, rigs, 2, NULL, NULL);
+    mock_ctl_set_rigs(&g_ctl, &g_civ, rigs, 3, NULL, NULL);
 
     /* The radio at power-up, whole. */
-    char want[640];
+    char want[704];
     snprintf(want, sizeof want,
              "{\"rig\":\"Icom IC-705\",\"hamlib\":3085,\"gen\":%lu,\"vfo\":\"A\",\"split\":false,"
              "\"a\":{\"freq\":14074000,\"mode\":\"USB\",\"data\":true,\"filter\":1},"
              "\"b\":{\"freq\":7074000,\"mode\":\"USB\",\"data\":true,\"filter\":1},"
              "\"modes\":[\"LSB\",\"USB\",\"AM\",\"CW\",\"RTTY\",\"FM\",\"WFM\",\"CW-R\",\"RTTY-R\",\"DV\"],\"filters\":3,"
-             "\"can\":{\"data\":true,\"equal\":true},\"duplex\":\"simplex\",\"rit\":{\"on\":false,\"hz\":0},"
+             "\"can\":{\"data\":true,\"equal\":true,\"civ\":true},\"duplex\":\"simplex\",\"rit\":{\"on\":false,\"hz\":0},"
              "\"tuner\":false,\"att\":{\"on\":false,\"byte\":\"00\",\"set\":true},\"step\":\"00\",\"width\":\"34\","
              "\"power\":true,\"rx\":[[30000,199999999],[400000000,470000000]],\"tx\":[[1800000,2000000],",
              (unsigned long)civ_state_hash(&g_civ));
@@ -1283,7 +1286,7 @@ static void test_front_panel(void)
              "\"a\":{\"freq\":14074000,\"mode\":\"USB\",\"data\":true,\"filter\":1},"
              "\"b\":{\"freq\":7074000,\"mode\":\"USB\",\"data\":true,\"filter\":1},"
              "\"modes\":[\"LSB\",\"USB\",\"AM\",\"CW\",\"FM\",\"CW-R\"],\"filters\":3,"
-             "\"can\":{\"data\":true,\"equal\":false},\"duplex\":null,\"rit\":{\"on\":false,\"hz\":0},"
+             "\"can\":{\"data\":true,\"equal\":false,\"civ\":true},\"duplex\":null,\"rit\":{\"on\":false,\"hz\":0},"
              "\"tuner\":false,\"att\":{\"on\":false,\"byte\":\"00\",\"set\":false},\"step\":null,\"width\":null,"
              "\"power\":null,\"rx\":[[500000,30000000]],\"tx\":[[1800000,2000000],",
              (unsigned long)civ_state_hash(&g_civ));
@@ -1392,6 +1395,34 @@ static void test_scope(void)
     CHECK_HAS(g_buf, ",\"scope\":{\"fs\":12000,\"n\":512,\"bins\":128,\"rows\":10},\"settings\":[");
 }
 
+/* A radio that speaks no CI-V has the same panel, by the mock's own numbers. */
+static void test_front_panel_text(void)
+{
+    static const civ_rig_t *const rigs[] = {&rig_ft991a};
+    fresh();
+    civ_init(&g_civ, &rig_ft991a, g_civ.tx, NULL, NULL);
+    mock_ctl_set_rigs(&g_ctl, &g_civ, rigs, 1, NULL, NULL);
+
+    radio();
+    CHECK(json_valid(g_buf) && strlen(g_buf) < CONSOLE_JSON_MAX * 3 / 4);
+    CHECK_HAS(g_buf, "{\"rig\":\"Yaesu FT-991A\",\"hamlib\":1035,");
+    CHECK_HAS(g_buf, "\"C4FM\"");
+    CHECK_HAS(g_buf, "\"filters\":2,\"can\":{\"data\":true,\"equal\":true,\"civ\":false},\"duplex\":\"simplex\",\"rit\":{");
+
+    CHECK(panel("{\"freq\":7074000,\"mode\":\"LSB\",\"data\":false,\"split\":true,\"14.0A\":128,\"16.12\":1}") == CONSOLE_OK);
+    CHECK(g_civ.vfo[0].freq == 7074000 && g_civ.vfo[0].mode == 0x00 && !g_civ.vfo[0].data && g_civ.split);
+    CHECK(panel("{\"mode\":\"C4FM\"}") == CONSOLE_OK && g_civ.vfo[0].mode == CIV_MODE_C4FM);
+    CHECK_HAS(radio(), "\"mode\":\"C4FM\"");
+    CHECK(panel("{\"op\":\"equal\"}") == CONSOLE_OK && g_civ.vfo[1].freq == 7074000);
+
+    /* VFO-A is always the one shown; a change refused leaves all as it was. */
+    uint32_t before = civ_state_hash(&g_civ);
+    CHECK(panel("{\"freq\":14074000,\"vfo\":\"B\"}") == CONSOLE_UNAVAILABLE);
+    CHECK_STR(g_err, "vfo: the radio refused");
+    CHECK(panel("{\"mode\":\"DV\"}") != CONSOLE_OK && panel("{\"freq\":100000000000}") != CONSOLE_OK);
+    CHECK(civ_state_hash(&g_civ) == before);
+}
+
 int main(void)
 {
     test_settings_read();
@@ -1405,6 +1436,7 @@ int main(void)
     test_json_string();
     test_meter();
     test_mode_names();
+    test_front_panel_text();
     test_telemetry();
     test_cost();
     test_health();

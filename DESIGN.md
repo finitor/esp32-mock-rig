@@ -6,7 +6,7 @@ Operator: Tim, W0SIG (General).
 
 ## Status
 
-Last updated: Nov 28, 2026.
+Last updated: Dec 14, 2026.
 
 - First board brought up on Nov 25, 2026 (an ESP32-S3-DevKitC-1 clone, N16R8, CH343 on the COM jack), on macOS 15 through a USB hub. It boots cleanly with the web console and the ESP-NOW link built in: the octal PSRAM is found and tests good, the self-check passes, the board hosts its own network. macOS enumerates the composite device as "Mock Radio" with a sound card ("Mock Radio Audio", 48 kHz mono each way) and a CAT serial port. `rigctl -m 3085` and, after `mockctl.py rig=g90`, `rigctl -m 3088` pass the acceptance commands with no Hamlib errors. Audio loops back bit-exact at unity gain; see [Bring-up on hardware](#bring-up-on-hardware) for how it was measured and the one fix it needed. Linux, Windows, Android, the web console in a browser, the link, the parrot and flash storage are not yet tried on the board. On Nov 27, 2026 the same board passed on Linux, a Raspberry Pi 3 Model B+: it enumerated with the kernel's own drivers, the audio loop was bit-exact for 62 s, and Hamlib 4.6.2 passed as both radios; it needed a reset after it was first plugged in (see [Bring-up on hardware](#bring-up-on-hardware)).
 
@@ -20,6 +20,7 @@ Last updated: Nov 28, 2026.
 - The firmware builds for the ESP32-S3 (ESP-IDF v5.5.6, 1037 KB image with the web console and the ESP-NOW link; 319 KB with the console and the link both off, which leaves Wi-Fi out) with the whole of Milestone 1 written: the USB composite device (sound card plus CAT serial port), the serial port wired to the CAT parser, and audio loopback. Its descriptors pass a structural check against the S3's limits and Android's requirements. None of it has run on hardware: whether hosts enumerate it and stream audio is unknown until a board is flashed.
 - No modem application has been tried against the board yet.
 - The G90 personality (Milestone 5, steps 27 and 28) is written. `rig_g90` is built from the Radioddity CI-V table, Hamlib's Xiegu backend and one log of a real G90, not from a radio: the G90 and DE-19 are not accessible during this project. It passes real Hamlib on the host: `rigctl -m 3088` (Hamlib 4.7.1 only) over a pseudo-terminal, 32 command groups, no command rejected. The radio imitated is chosen at run time, over CI-V (`60`), with `mockctl.py` or in the web console, and the firmware keeps the choice in flash. Reconciling it with the real radio (step 29) waits for the station.
+- The FT-991A personality is written (Dec 14, 2026): the first radio here that does not speak CI-V. `cat_yaesu` holds Yaesu's ASCII protocol and `rig_ft991a` the radio's tables, built from Yaesu's CAT manual and Hamlib's source, never compared with an FT-991A. It passes real Hamlib on the host: `rigctl -m 1035` (Hamlib 4.7.2 only) over a pseudo-terminal, 56 command groups, no command rejected. Its front panel has been tried in a desktop browser against the simulator. The firmware builds with it (1029 KB image); it has not been flashed to a board.
 - Flash persistence (step 14) is written. Settings can be kept as the power-up settings, and the parrot's recording can be kept as one of five clips in a flash partition of its own and played back later. The packing of settings (`mock_ctl`) and the clip store (`clips`) are portable C with host unit tests, the latter on a pretend flash chip that can lose power mid-save. The firmware side (NVS, the partition, the task that writes clips) has only been compiled: no byte has been written to real flash.
 - Path simulation (Milestone 6, steps 30 and 31) is written. The receive channel can fade the signal as an HF path does, by the eight conditions the Data2G project's simulator names (its `mpg`, `mpp`, `mpd` and `mps`, and four ITU-R F.1487 ones) or by custom numbers, and can shift it in frequency. Two linked boards share one channel: a protocol on the link keeps their path settings, fading seed and clock in step, so the path fades alike both ways. All of it is portable C with host unit tests, which check the fading's statistics and that two boards with clocks 100 ppm apart fade together. None of it has run on a board, and its cost in processor time there is an estimate.
 - Board health readings are written, for the first bring-up: free memory, how busy each processor core is, the time the audio work takes per block, how often Wi-Fi was lost, why the board last restarted and, on request, every task's stack headroom and share of a core. They go to the log on the COM jack every 30 s and to a section of the web console. The layout of a reading and the timing of the audio work are portable C with host unit tests; the collecting (`main/health.c`) has only been compiled, so no real number has been read yet. The simulator's health numbers are made up and say so.
@@ -36,19 +37,19 @@ Last updated: Nov 28, 2026.
 
 Build ESP32-S3 firmware that plugs into a computer or Android phone over USB and looks like a ham radio with a built-in sound card and CAT port on one USB cable, the way an Icom IC-705's USB port does. Modem and logging software (Data2G, WSJT-X, VARA, Winlink, fldigi) should drive it through Hamlib exactly as it would a real rig.
 
-The radio being imitated is a swappable personality: an Icom IC-705, which came first, or a Xiegu G90, so software can be set up on the bench and moved to the operator's real G90 without changing its rig settings.
+The radio being imitated is a swappable personality: an Icom IC-705, which came first, a Xiegu G90 or a Yaesu FT-991A, so software can be set up on the bench and moved to the operator's real G90 without changing its rig settings.
 
 In scope:
 
 - One USB connection that shows up as a USB sound card (UAC2, 48 kHz 16-bit mono, playback + capture) plus a USB serial port (CDC-ACM).
-- An Icom CI-V CAT emulation on the serial port: an IC-705 that Hamlib (rig model 3085) accepts, or a G90 (rig model 3088), switchable at run time.
+- A CAT emulation on the serial port, switchable at run time: in Icom's CI-V an IC-705 that Hamlib (rig model 3085) accepts or a G90 (rig model 3088), and in Yaesu's ASCII commands an FT-991A (rig model 1035).
 - PTT from CAT, from a serial control line (Digirig style), and optionally VOX.
 - Parrot mode: record transmit audio into PSRAM and play it back as receive audio.
 - Channel simulation: noise at a set SNR, attenuation, optional fading.
 - A two-board link (audio over ESP-NOW, wired UART as an option) so two phones running Data2G can hold an ARQ session over a fake radio path.
 - A web console over Wi-Fi to change settings and watch telemetry while the boards run, without touching the USB connection the modem software is using.
 
-Out of scope for now: real RF, analog audio (no codec), non-CI-V radios, and descriptor-identical copies of the real radios' USB hardware (see [USB device](#usb-device)).
+Out of scope for now: real RF, analog audio (no codec), radios that speak neither CI-V nor Yaesu's ASCII commands, and descriptor-identical copies of the real radios' USB hardware (see [USB device](#usb-device)).
 
 The wireless link between boards is unlicensed 2.4 GHz (Part 15), not amateur RF.
 
@@ -100,7 +101,8 @@ Firmware modules:
 - `usb_composite`: descriptors and TinyUSB callbacks for UAC2 + CDC-ACM, including line-state changes
 - `cat_port`: the CAT port's replies on their way to the host: they wait here, not in TinyUSB's buffer, so one that goes stale or is left from a program that closed the port can be dropped; and the watch that notices an IN completion lost on its way to the USB task. Portable
 - `cat_civ`: CI-V framing, address handling, command dispatch and the radio state struct (VFO A/B, mode, split, PTT, levels). It also runs a command for the front panel as if CAT had sent it (`civ_local`), and gives a number that changes when the radio's state does (`civ_state_hash`)
-- `rig_ic705` and `rig_g90`: the two personalities, behind one interface; the parser becomes one or the other at run time
+- `cat_yaesu`: Yaesu's ASCII CAT protocol, for a radio that speaks it instead of CI-V. It works on `cat_civ`'s state
+- `rig_ic705`, `rig_g90` and `rig_ft991a`: the personalities, behind one interface; the parser becomes one or the other at run time
 - `coord`: two linked boards agreeing on one channel: the path's settings, and the seed and clock their fading runs by
 - `audio_dsp`: the signal processing itself, with no hardware dependencies: fading and frequency offset, 48↔12 kHz resampling, noise and attenuation, level meter, VOX detector, FIFO with drift steering, and the spectrum the console's waterfall shows
 - `audio_engine`: transmit audio in, receive audio out, using `audio_dsp`. The route picks what the receiver hears (the transmit audio, nothing, or the parrot's replay from PSRAM); the channel then applies mute while keyed, turnaround delay, noise at a set SNR and attenuation. In the link route the receiver hears a second board and the transmit audio goes to it; the engine only hands the audio over, through two functions the firmware supplies. It also combines the PTT sources: CAT, a selected control line, the VOX it runs on the transmit audio, and the key on the front panel
@@ -110,7 +112,7 @@ Firmware modules:
 - `web_console`: the settings, the telemetry and the radio's front panel as JSON (`console_api`, portable), and around it Wi-Fi, a small HTTP server, the control page and a WebSocket for live telemetry; see [Web control and telemetry console](#web-control-and-telemetry-console)
 - `ui`: which colour the RGB LED shows for the radio's state; the firmware drives the LED
 
-`cat_civ`, the personalities, `audio_dsp`, `audio_engine`, `mock_ctl`, `ui`, `cat_port`, the `console_api` part of `web_console` and the core of `link` are written as portable C with no ESP-IDF dependencies, so they can be tested on the host.
+`cat_civ`, `cat_yaesu`, the personalities, `audio_dsp`, `audio_engine`, `mock_ctl`, `ui`, `cat_port`, the `console_api` part of `web_console` and the core of `link` are written as portable C with no ESP-IDF dependencies, so they can be tested on the host.
 
 Runtime: FreeRTOS, as bundled with ESP-IDF (the S3 runs its dual-core SMP build). No separate RTOS choice is needed; the Arduino fallback runs on the same kernel. TinyUSB and the two directions of USB audio each get a task, and the audio engine runs in the capture one; `cat_civ` is passive; since Nov 27, 2026 a CAT task of its own (core 1, priority 12, below the audio and TinyUSB tasks) runs it on the bytes the USB task hands over through a stream buffer, so the USB task never waits for the CAT lock. The web console's HTTP server has a task of its own at a lower priority than the USB and audio tasks. Because it changes the same settings as the CI-V controls, one mutex in `main/` is held around the CI-V parser and around each settings change from the console. The link is spread over three tasks without a lock: the audio task sends and plays, the transport's task (Wi-Fi's, or a UART reader) puts arriving packets into the jitter buffer, and the status task announces the board every 250 ms and copies the engine's link settings across.
 
@@ -121,6 +123,8 @@ Repository layout:
 | `components/cat_civ/` | CI-V core |
 | `components/rig_ic705/` | IC-705 personality |
 | `components/rig_g90/` | G90 personality |
+| `components/cat_yaesu/` | Yaesu's ASCII CAT protocol |
+| `components/rig_ft991a/` | FT-991A personality |
 | `components/audio_dsp/` | Audio DSP |
 | `components/audio_engine/` | Receive routes (monitor, radio, parrot), the parrot's recording and replay, and the receive channel: mute and turnaround, SNR, attenuation |
 | `components/mock_ctl/` | The mock's own controls on CI-V address `F0` |
@@ -185,14 +189,15 @@ The one packet already in flight when a host stops reading cannot be recalled wi
 - **IC-705:** the closest match. The real radio is itself a composite USB device with a sound card and two CDC-ACM serial ports, "Serial Port A (CI-V)" and "Serial Port B". The mock presents only the first; a second CDC port would not fit the endpoint budget.
 - **G90 with DE-19 (later pass):** the DE-19 connects over USB-C and presents a USB audio device plus a virtual COM port; its ACC cable carries audio to the G90 and its 3.5 mm CIV cable carries CAT. One user write-up reports a WCH CH342 serial chip, a dual-UART part, so the real unit may show two COM ports. The chip, the number of ports, the audio chip and the VID/PID are not confirmed.
 
-## CAT emulation: Icom CI-V
+## CAT emulation
 
-The mock radio speaks Icom's CI-V protocol. Which radio it claims to be is a personality module; the framing and most commands are shared.
+The mock radio speaks Icom's CI-V protocol, or, as an FT-991A, Yaesu's ASCII commands (see [Text radios](#text-radios)). Which radio it claims to be is a personality module; the framing and most commands are shared by the radios of one protocol.
 
 | Personality | Pass | Hamlib model | Default CI-V address | Reference |
 | --- | --- | --- | --- | --- |
 | Icom IC-705 | First | 3085 | `A4` | Icom's IC-705 CI-V Reference Guide; Hamlib's Icom backend |
 | Xiegu G90 | Second | 3088 | `70` in the manual; Hamlib sends to `A4` (4.7.1) or `88` (master) | Radioddity CAT manual; Hamlib's `xiegu.c`; the real radio when available |
+| Yaesu FT-991A | Third | 1035 (Hamlib's "FT-991"; it has no model for the FT-991A) | None: not CI-V | Yaesu's FT-991A CAT Operation Reference Manual; Hamlib's `ft991.c` and `newcat.c` |
 
 ### Core and personalities
 
@@ -217,6 +222,20 @@ error:    FE FE <controller addr> <radio addr> FA FD
 **Address rule: answer whatever radio address the frame is sent to, and reply from that same address.** The controller address is normally `E0`. Measured with Hamlib 4.7.1 on the development Mac: the IC-705 backend opens with `FE FE A4 E0 03 FD`, the IC-7300 backend with `FE FE 94 E0 03 FD` followed by `25 00`, and the G90 backend with `FE FE A4 E0 03 FD`. Accepting any address keeps the mock independent of the host's Hamlib version and lets closely related models be tried. The one exception is `F0`, which the mock keeps for its own controls (see [Mock-only controls](#mock-only-controls)).
 
 **No bus echo.** The IC-705 has a "CI-V USB Echo Back" setting; the mock behaves as with it off.
+
+### Text radios
+
+Yaesu's radios do not speak CI-V. A command is two letters, parameters of a fixed number of digits and a semicolon: `FA014250000;` sets VFO-A, `FA;` reads it and is answered `FA014250000;`. `cat_civ` stays the one parser on the port and the one place the radio's state is kept, because the front panel, PTT, the link's frequency matching and `mock_ctl` all work on that state. It gains only what any text protocol needs:
+
+- `civ_rig_t.text` and `.text_end`: a radio with these gets each line of text, up to its end character, instead of CI-V frames. `.text_tables` points to whatever tables the protocol's own module wants, and `.power_up` starts them.
+- `civ_t.reg`: 96 spare registers for state that CI-V's has no place for. They are part of `civ_state_hash`, so the panel notices a change.
+- `CIV_MODE_C4FM`: a mode number of the mock's own (`80`), since CI-V has none for C4FM.
+
+`cat_yaesu` is the protocol and names no radio. A command that holds one number is a row in the personality's table (command, digits, range, step, and whether it is a level, a function or a number kept by itself). The commands that act on something, or whose answer is put together from several things, are code there.
+
+**The mock's own controls stay CI-V.** Frames to `F0` are picked out of the same byte stream, so `mockctl.py` works whichever radio is imitated, and can always change back. `FE` never occurs in Yaesu's text. A CI-V frame to any other address is dropped without an answer, as the real radio would not know it. A semicolon ends a frame under way, so noise that looks like a preamble costs one command and not the rest.
+
+**The front panel** runs its CI-V commands through `civ_local` as before. `cat_yaesu` supplies the handler for those that work differently on these radios (VFO-A is always the one in use; narrow is another mode in FM and AM). An item's number on the panel is then the mock's own, not a CI-V command, and `/api/radio` says so (`"can":{"civ":false}`).
 
 ### IC-705 personality (first pass)
 
@@ -294,6 +313,44 @@ Built from documents, not from a radio. Each fact below is marked with where it 
 
 **Not checked.** Only Hamlib 4.7.1 has been run. Hamlib master differs for the G90 in ways read from its source and covered by unit tests, not by running it: it addresses `88`, tries `1D 19` first, sends `11 00`/`11 01` for the attenuator and `21 00` for RIT. No Android or desktop program that speaks to a G90 directly has been tried, and nothing has been compared with a real G90.
 
+### FT-991A personality
+
+Built from documents, not from a radio. Where each fact comes from is marked in `rig_ft991a.c`:
+
+- **[M]** Yaesu, "FT-991A CAT Operation Reference Manual" (1612-C): commands, digits, ranges and the menu.
+- **[H]** Hamlib 4.7.2, `rigs/yaesu/ft991.c`, `ft991.h` and `newcat.c`, with its notes on how real radios behave.
+- **[S]** The Solo project's guide to using a real FT-991A over USB (tested Dec 13, 2026): menu defaults and what digital modes need.
+
+A set is taken in silence and anything wrong or unknown is answered `?;` [H]; the manual does not say.
+
+| Commands | Meaning |
+| --- | --- |
+| `FA` `FB` `AB` `BA` `SV` `BS` | Frequencies, copy and swap the VFOs, go to a band. `BS` is refused in split [H] |
+| `MD0` `NA0` `SH0` | Mode, narrow, width. Each mode keeps its own width and narrow setting. FM, AM, FM-N and AM-N are modes of their own, which `NA0` moves between |
+| `FT` `TX` `MX` `PS` | Split, CAT's key, MOX, power |
+| `IF` `OI` `ID` `RI` `RS` `BY` `UL` | Status. `ID` is `0670` |
+| `RT` `XT` `RC` `RU` `RD` | Clarifier |
+| `AC` `RA0` `OS0` `CT0` `CN0` | Tuner, attenuator, repeater shift, tones |
+| `SM0` `RM` `MS` | Meters, 0 to 255, set on the front panel |
+| `AG0` `RG0` `SQ0` `PC` `MG` `KS` `KP` `PL` `RL0` `NL0` `ML` `VG` `PA0` `GT0` `NB0` `NR0` `BC0` `BP` `CO` `PR` `VX` `BI` `KR` `LK` and others | Levels and switches, each a row in the table |
+| `EX` | The menu items that set up CAT, audio and PTT, and those Hamlib uses; any other is refused |
+
+Power-up state: 14.074 MHz, DATA-USB at 3000 Hz, VFO-B on 7.074 MHz, split off.
+
+**Known differences from the radio.**
+
+- No memories, scanning, messages or clock, and not the keys and knobs of the front (`BD`, `BU`, `DN`, `ED`, `EK`, `EU`, `UP`, `ZI`): all refused.
+- `BS` goes to one frequency in the band and keeps the mode. The radio brings back what was last used there.
+- `AI1` is kept and read back, but nothing is sent unasked.
+- The manual gives `PR` as 1 off and 2 on; Hamlib notes that radios use 0 and 1, and the mock follows it.
+- An FT-991 was seen to hang on `NA0` in C4FM [H]. The mock answers it.
+- It still answers after `PS0`.
+- The radio has two serial ports, CAT on the "Enhanced" one [S]. The mock has one. The menus that choose the audio and PTT source are only kept: the mock transmits USB audio in every mode.
+
+**What Hamlib 4.7.2 gets wrong with any FT-991**, so not a fault of the mock: RIT and XIT offsets fail before anything is sent (it wants a `VS` command the radio lacks); reading the mode in C4FM fails, though setting it works; the anti-VOX level is set at menu 145 and read from 147; and the split mode's width is a default, as the radio gives none.
+
+**Not checked.** No real FT-991A and no program but `rigctl`. Hamlib opens this radio with hardware handshake (RTS/CTS); over a pseudo-terminal that means nothing, so whether it holds up writes to the mock's CDC port is open. If it does, `--set-conf=serial_handshake=None` should get past it.
+
 ### Mock-only controls
 
 Settings that belong to the mock, not to the radio it imitates, travel as CI-V frames on the same serial port, sent to an address the mock keeps for itself: **`F0`**. Frames to `F0` go to `mock_ctl` and never reach the personality; every other address is still the radio. Because the split is by address, the command numbers below are a space of their own and cannot collide with any radio's commands, whichever personality is loaded.
@@ -344,7 +401,7 @@ A command with no data reads; with data it sets. Numbers are BCD, most significa
 | `52` | VOX threshold | Tenths of a dB below full scale, 2 bytes: 6.0 to 80.0 |
 | `53` | VOX hang time | ms, 2 bytes: 0 to 5000 |
 | `54` | PTT status, read only | The sources keying the radio now: `01` CAT, `02` control line, `04` VOX, `08` the key on the web console's front panel, added together; `00` is receiving |
-| `60` | The radio imitated | Its Hamlib model number in BCD, 2 bytes: `30 85` the IC-705, `30 88` the G90. Setting it switches radios; the new one starts from its power-up state. Refused for a model the mock does not have |
+| `60` | The radio imitated | Its Hamlib model number in BCD, 2 bytes: `30 85` the IC-705, `30 88` the G90, `10 35` the FT-991A. Setting it switches radios; the new one starts from its power-up state. Refused for a model the mock does not have |
 | `70` | Board status, read only: what CAT can tell about the board when Wi-Fi, and with it the web console, cannot | Flags (`01` Wi-Fi joined, `02` hosting its own network, `04` the link hears another board); then, each 2 BCD bytes up to 9999: the reason Wi-Fi's last attempt or connection ended (ESP-IDF's `wifi_err_reason_t`, `00 00` for none), attempts failed since the last connection, Wi-Fi restarts, drops, seconds without Wi-Fi, minutes since power-up; then, since Nov 28, 2026, the Wi-Fi channel (1 BCD byte, `00` while not known) and the address of the access point joined (12 bytes of one hex digit each, since a byte of an address could be `FD` or `FE`; all `00` for none). The reply was 13 bytes before and is 26 now; `mockctl.py` reads either. Refused where there is no board (the host simulators) |
 
 Example: `FE FE F0 E0 12 01 25 01 FD` sets the SNR to −12.5 dB and is answered `FE FE E0 F0 FB FD`.
@@ -382,7 +439,7 @@ Four sources:
 
 | Source | Trigger |
 | --- | --- |
-| CAT | CI-V `1C 00 01` keys, `1C 00 00` unkeys |
+| CAT | CI-V `1C 00 01` keys, `1C 00 00` unkeys; as an FT-991A `TX1;` and `TX0;`, or `MX1;` and `MX0;` |
 | Control line | RTS (or DTR) asserted, Digirig style |
 | VOX | Transmit audio level above a threshold |
 | Front panel | The PTT key on the web console's [front panel](#front-panel): an operator keying at the radio itself |
@@ -1054,8 +1111,13 @@ Framework: ESP-IDF v5.5.6 with Espressif's `usb_device_uac` component for audio 
 | Nov 28, 2026 | The microphone guard always makes the first four blocks of a stream and starts its schedule afresh from each. | Its schedule was begun at the moment the host started recording, which falls anywhere in a tick, and the first block asked for on a tick can run late behind the USB task. A later block asked for on time could then look half an interval early and be answered with silence: 10 ms lost just after a stream starts, and a count that did not stay at 0 on a board that keeps up. Four blocks, 40 ms, is longer than anything seen to hold the task at a start, and an overload beginning with the stream is still caught after them. |
 | Nov 28, 2026 | Strict frequencies (`match`) is a shared setting: with the channel shared, the last board to change it sets it for both. The console calls it "Strict frequencies" instead of "Frequency match"; its name in JSON and `mockctl.py` and its CI-V number stay. | Two ends of one path following different rules meant one station heard the other off frequency while the other did not, and the bench lost a run of broadcasts to a mistuned board with nothing on either console to say why. "Frequency match on" read as "make the frequencies match", the opposite of what it does. Keeping the name and number keeps scripts and kept settings working. |
 | Dec 1, 2026 | The steps for adding a radio are a document of their own, [ADDING_A_RADIO.md](ADDING_A_RADIO.md), holding only the procedure: what to write, where a personality is listed, which tests and documents to extend. The facts about each radio and the reasons for the interface stay here. | It is a procedure followed once from top to bottom, for a reader who wants to add their own radio and need not read the design to do it; in here it would be buried, and nothing would show that it had gone stale when a list of personalities moved. Keeping only the steps there leaves one place for each fact. |
+| Dec 14, 2026 | A radio that speaks text is a personality too: `cat_civ` hands it lines instead of frames, a module for the protocol (`cat_yaesu`) answers them on `cat_civ`'s own state, and `F0` stays CI-V on the same port. | A second parser beside the first would have needed the panel, PTT, the link and the console to know which was in use. One state keeps all of them unchanged, and `mockctl.py` can still reach the mock whatever it imitates. |
+| Dec 14, 2026 | The FT-991A goes by Hamlib model 1035, where Hamlib calls it "FT-991". | Hamlib has no model for the FT-991A, and its FT-991 backend takes the 991A's identity (`0670`). |
 
 ## Open questions
+
+- [ ] FT-991A: does Hamlib's hardware handshake hold up writes to the mock's CDC port on macOS, Linux or Windows? (first board flashed with it)
+- [ ] FT-991A: does the mock match a real one? In particular what the radio answers to a set it refuses, `PR` as 0 and 1 or 1 and 2, the widths refused when narrow is on, and `NA0` in C4FM.
 
 - [x] Which commands Hamlib's IC-705 backend sends. With Hamlib 4.7.1: `03`, `25 00`, `14 0C`, `26 00`, `1A 03`, `0F` and `1C 00` on open and for reads; `25`/`26` for frequency and mode sets, including the unselected VFO for split; `07` for VFO select; `14`/`15`/`16` for levels, meters and functions. It sent no `1A 05` items and no `19 00`.
 - [x] Does selecting IC-7300 (model 3073) also work against the IC-705 personality? Yes for frequency, mode and PTT with Hamlib 4.7.1; the G90 model (3088) worked for the same commands too. Checked once by hand, not part of the automated check.
@@ -1142,6 +1204,8 @@ No existing project does exactly this (checked Nov 2026); these are the closest 
 | Hamlib source: `rigs/icom/` (IC-705 backend) and [`simulators/simic705.c`](https://github.com/Hamlib/Hamlib/blob/master/simulators/simic705.c) | What Hamlib sends an IC-705 and expects back; the simulator is a hint only |
 | Hamlib source: [`rigs/icom/xiegu.c`](https://github.com/Hamlib/Hamlib/blob/master/rigs/icom/xiegu.c) and [`simulators/simxiegug90.c`](https://github.com/Hamlib/Hamlib/blob/master/simulators/simxiegug90.c) | What Hamlib sends a G90 and expects back; the simulator is only a partial reference |
 | [Radioddity "Xiegu G90 CAT control and digital modes" manual v1.0 (2021-06-23)](https://radioddity.com/blogs/all/xiegu-g90-cat-and-digital-modes) | The official CI-V command table (section 6); the source of the G90 personality and the one Hamlib's backend cites |
+| [Yaesu "FT-991A CAT Operation Reference Manual" (1612-C)](https://www.rigpix.com/yaesu/ft991a_cat_manual.pdf) | The official command table of the FT-991A; the source of its personality |
+| Hamlib source: [`rigs/yaesu/ft991.c`](https://github.com/Hamlib/Hamlib/blob/master/rigs/yaesu/ft991.c) and [`newcat.c`](https://github.com/Hamlib/Hamlib/blob/master/rigs/yaesu/newcat.c) | What Hamlib sends an FT-991 and expects back, with notes on real radios |
 | [Hamlib issue 1547](https://github.com/Hamlib/Hamlib/issues/1547) | A log of a real G90 (firmware 20240504.8): it echoes commands, answers at `A4`, and answers `25` wrongly |
 | [G90 digital modes with the DE-19 (user write-up)](https://hmdsamarasekara.github.io/posts/xiegu-g90-digital-modes/) | DE-19 cabling, serial settings and G90 menu settings; reports a CH342 chip |
 | [Data2G](https://github.com/arodland/Data2G/) | Target modem; Android USB code under `native/core/audio/android`, `native/core/rig/android`, `native/android-app` |

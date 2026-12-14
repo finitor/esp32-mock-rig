@@ -12,15 +12,18 @@
 CC      ?= cc
 CFLAGS  ?= -std=c11 -O1 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror
 CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer
-CPPFLAGS = -I../components/cat_civ/include -I../components/rig_ic705/include -I../components/rig_g90/include -I../components/audio_dsp/include \
+CPPFLAGS = -I../components/cat_civ/include -I../components/rig_ic705/include -I../components/rig_g90/include -I../components/cat_yaesu/include \
+           -I../components/rig_ft991a/include -I../components/audio_dsp/include \
            -I../components/audio_engine/include -I../components/mock_ctl/include -I../components/ui/include \
            -I../components/web_console/include -I../components/link/include \
            -I../components/clips/include -I../components/coord/include -I../components/cat_port/include
 
 BUILD = build
-CORE  = ../components/cat_civ/cat_civ.c ../components/rig_ic705/rig_ic705.c ../components/rig_g90/rig_g90.c
+CORE  = ../components/cat_civ/cat_civ.c ../components/rig_ic705/rig_ic705.c ../components/rig_g90/rig_g90.c \
+        ../components/cat_yaesu/cat_yaesu.c ../components/rig_ft991a/rig_ft991a.c
 HDRS  = ../components/cat_civ/include/cat_civ.h ../components/rig_ic705/include/rig_ic705.h \
-        ../components/rig_g90/include/rig_g90.h
+        ../components/rig_g90/include/rig_g90.h ../components/cat_yaesu/include/cat_yaesu.h \
+        ../components/rig_ft991a/include/rig_ft991a.h
 DSP   = ../components/audio_dsp/audio_dsp.c
 DSP_H = ../components/audio_dsp/include/audio_dsp.h
 ENG   = ../components/audio_engine/audio_engine.c
@@ -102,6 +105,7 @@ test: $(BUILD)/test_civ $(BUILD)/test_dsp $(BUILD)/test_engine $(BUILD)/test_ctl
 rigctl: $(BUILD)/civ_pty
 	./rigctl_check.sh
 	MODEL=3088 ./rigctl_check.sh
+	MODEL=1035 ./rigctl_check.sh
 
 mockctl: $(BUILD)/civ_pty
 	./mockctl_check.sh

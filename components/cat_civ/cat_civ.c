@@ -103,6 +103,13 @@ void civ_reply(civ_t *c, const civ_frame_t *f, const uint8_t *payload, size_t le
     send_frame(c, f, payload, len);
 }
 
+void civ_send_text(civ_t *c, const char *line, size_t len, bool ok)
+{
+    if (ok) c->frames_ok++;
+    else c->frames_ng++;
+    if (len <= CIV_MAX_FRAME) c->tx(c->ctx, (const uint8_t *)line, len);
+}
+
 /* ---- state helpers ---------------------------------------------------- */
 
 static bool in_ranges(const civ_range_t *r, size_t n, uint64_t hz)
@@ -205,6 +212,9 @@ static void power_up(civ_t *c, const civ_rig_t *rig)
     memset(c->meter, 0, sizeof c->meter);
     memset(c->func, 0, sizeof c->func);
     memset(c->setting, 0, sizeof c->setting);
+    memset(c->reg, 0, sizeof c->reg);
+    c->text_len = 0; /* half a line for the radio before is no use to this one */
+    c->text_overflow = false;
 
     for (int v = 0; v < 2; v++) {
         c->vfo[v].freq = rig->init_freq[v];
@@ -219,6 +229,7 @@ static void power_up(civ_t *c, const civ_rig_t *rig)
     for (size_t i = 0; i < rig->n_meters && i < CIV_MAX_METERS; i++) c->meter[i] = rig->meters[i].initial;
     for (size_t i = 0; i < rig->n_funcs && i < CIV_MAX_FUNCS; i++) c->func[i] = rig->funcs[i].initial;
     for (size_t i = 0; i < rig->n_settings && i < CIV_MAX_SETTINGS; i++) c->setting[i] = rig->settings[i].initial;
+    if (rig->power_up) rig->power_up(c);
 }
 
 void civ_init(civ_t *c, const civ_rig_t *rig, civ_tx_fn tx, civ_ptt_fn on_ptt, void *ctx)
@@ -239,13 +250,18 @@ void civ_set_rig(civ_t *c, const civ_rig_t *rig)
 
 /* ---- command handlers ------------------------------------------------- */
 
+bool civ_set_freq(civ_t *c, int vfo, uint64_t hz)
+{
+    if (!in_ranges(c->rig->rx, c->rig->n_rx, hz)) return false;
+    c->vfo[vfo].freq = hz;
+    return true;
+}
+
 static bool set_freq(civ_t *c, int vfo, const uint8_t *bcd, size_t len)
 {
     uint64_t hz;
     if (len != 5 || !civ_bcd_le_to_u64(bcd, 5, &hz)) return false;
-    if (!in_ranges(c->rig->rx, c->rig->n_rx, hz)) return false;
-    c->vfo[vfo].freq = hz;
-    return true;
+    return civ_set_freq(c, vfo, hz);
 }
 
 static void send_freq(civ_t *c, const civ_frame_t *f, const uint8_t *head, size_t head_len, int vfo)
@@ -749,6 +765,7 @@ uint32_t civ_state_hash(const civ_t *c)
     h = HASH(h, c->meter);
     h = HASH(h, c->func);
     h = HASH(h, c->setting);
+    h = HASH(h, c->reg);
     return h;
 }
 
@@ -777,7 +794,30 @@ static void end_of_frame(civ_t *c)
         c->private_fn(c, &f, c->private_ctx); /* not a radio command: the personality never sees it */
         return;
     }
+    if (c->rig->text) { /* this radio does not speak CI-V */
+        c->frames_dropped++;
+        return;
+    }
     dispatch(c, &f);
+}
+
+/* A byte outside any CI-V frame, for a radio that takes lines of text. */
+static void text_byte(civ_t *c, uint8_t b)
+{
+    if (b == (uint8_t)c->rig->text_end) {
+        size_t len = c->text_len;
+        bool overflow = c->text_overflow;
+        c->text_len = 0;
+        c->text_overflow = false;
+        if (overflow) c->frames_dropped++;
+        else c->rig->text(c, c->text, len);
+    } else if (b < 0x20 || b > 0x7E) {
+        return; /* line ends typed by a person, noise */
+    } else if (c->text_len < sizeof c->text) {
+        c->text[c->text_len++] = (char)b;
+    } else {
+        c->text_overflow = true;
+    }
 }
 
 void civ_feed(civ_t *c, const uint8_t *bytes, size_t len)
@@ -798,7 +838,18 @@ void civ_feed(civ_t *c, const uint8_t *bytes, size_t len)
         if (c->preamble == 1) c->in_frame = false; /* a lone FE is not a preamble */
         c->preamble = 0;
 
-        if (!c->in_frame) continue;
+        if (!c->in_frame) {
+            if (c->rig->text) text_byte(c, b);
+            continue;
+        }
+        /* Noise that looks like a preamble must not swallow a text radio's
+         * commands for good: the end of a line ends the frame too. No
+         * control of the device's own holds that byte. */
+        if (c->rig->text && b == (uint8_t)c->rig->text_end) {
+            c->in_frame = false;
+            c->frames_dropped++;
+            continue;
+        }
 
         if (b == CIV_END) {
             c->in_frame = false;

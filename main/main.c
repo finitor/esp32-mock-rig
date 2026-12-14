@@ -12,8 +12,8 @@
  * it, and the RGB LED shows what it is doing. In the link route the transmit
  * audio goes to a second board and that board's comes back as receive
  * audio. A web console over Wi-Fi changes the same settings and shows live
- * telemetry. The radio imitated is an Icom IC-705 or a Xiegu G90, chosen over
- * either control path and remembered in flash, as are the settings when
+ * telemetry. The radio imitated is an Icom IC-705, a Xiegu G90 or a Yaesu
+ * FT-991A, chosen over either control path and remembered in flash, as are the settings when
  * asked, and recordings kept as clips. Before USB starts, a short self-check
  * proves the portable modules run on the target. The board's own health
  * (memory, processor, the time the audio work takes) goes to the log and to
@@ -41,6 +41,7 @@
 #include "cat_civ.h"
 #include "health.h"
 #include "mock_ctl.h"
+#include "rig_ft991a.h"
 #include "rig_g90.h"
 #include "rig_ic705.h"
 #include "status_led.h"
@@ -173,7 +174,7 @@ static bool link_rx_op(void *ctx, int16_t *out, size_t n)
  * the web console and kept in flash, so that a board stays the radio it was
  * made. A board that has never been told starts as the build's choice.
  */
-static const civ_rig_t *const s_rigs[] = {&rig_ic705, &rig_g90};
+static const civ_rig_t *const s_rigs[] = {&rig_ic705, &rig_g90, &rig_ft991a};
 #define N_RIGS (sizeof s_rigs / sizeof s_rigs[0])
 
 #define RIG_KEY "rig"
@@ -182,6 +183,8 @@ static const civ_rig_t *rig_at_start(void)
 {
 #ifdef CONFIG_MOCK_RIG_G90
     const civ_rig_t *rig = &rig_g90;
+#elif defined(CONFIG_MOCK_RIG_FT991A)
+    const civ_rig_t *rig = &rig_ft991a;
 #else
     const civ_rig_t *rig = &rig_ic705;
 #endif

@@ -689,9 +689,11 @@ function pseg(label, choices, get, put) {
   return g;
 }
 function pfield(label, ...nodes) { const w = el("label", "pf"); w.append(el("span", null, label), ...nodes); return w; }
+/* an item's number is a CI-V command only on a radio that speaks CI-V */
+const pid = id => radio && radio.can.civ ? "CI-V " + id.replace(".", " ") : "";
 function pslider(box, name, id, max, get) {
   const row = el("label", "lv"), inp = el("input"), val = el("span", "num");
-  inp.type = "range"; inp.min = 0; inp.max = max; inp.step = 1; inp.title = "CI-V " + id.replace(".", " ");
+  inp.type = "range"; inp.min = 0; inp.max = max; inp.step = 1; inp.title = pid(id);
   inp.addEventListener("input", () => { val.textContent = inp.value; panel({ [id]: Number(inp.value) }); });
   pshow.push((r, force) => { const v = get(r); if (v == null) return; if (force || document.activeElement !== inp) inp.value = v; val.textContent = inp.value; });
   row.append(el("span", null, name), inp, val); box.appendChild(row);
@@ -764,13 +766,13 @@ function buildPanel(r) {
         if (!f.choices[v]) { const o = el("option", null, v + ", set over CAT"); o.value = v; sel.appendChild(o); }
         sel.value = v;
       };
-      sel.title = "CI-V " + f.id.replace(".", " ");
+      sel.title = pid(f.id);
       sel.addEventListener("change", () => panel({ [f.id]: Number(sel.value) }));
       pshow.push((x, force) => { const v = byId(x.funcs, f.id); if (v != null && (force || document.activeElement !== sel)) fill(v); });
       funcs.appendChild(pfield(f.name, sel));
     } else {
       const b = ptog(f.name, null, v => panel({ [f.id]: v ? 1 : 0 }));
-      b.title = "CI-V " + f.id.replace(".", " ");
+      b.title = pid(f.id);
       /* a value past on, which only CAT can set, shows as its number */
       pshow.push(x => { const v = byId(x.funcs, f.id); b.setAttribute("aria-pressed", v ? "true" : "false"); b.textContent = f.name + (v > 1 ? " (" + v + ")" : ""); });
       funcs.appendChild(b);
@@ -780,7 +782,7 @@ function buildPanel(r) {
   for (const m of r.meters) {
     if (m.max === 1) {
       const b = ptog(m.name, x => byId(x.meters, m.id), v => panel({ [m.id]: v ? 1 : 0 }));
-      b.title = "CI-V " + m.id.replace(".", " ");
+      b.title = pid(m.id);
       $("pmstat").appendChild(b);
     } else pslider($("pmeters"), m.name, m.id, m.max, x => byId(x.meters, m.id));
   }

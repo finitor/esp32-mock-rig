@@ -92,7 +92,9 @@ check 0 "clips       1: empty, 2: empty"              clip-erase=2
 check 1 "clip-save takes a clip number"               clip-save=one
 check 0 "personality: Xiegu G90, Hamlib model 3088" snr=3 rig=g90
 check 0 "snr         +3.0 dB in 2500 Hz"
-check 1 "rig is ic705 or g90"                        rig=ts480
+check 1 "rig is ic705 or g90 or ft991a"                        rig=ts480
+check 0 "personality: Yaesu FT-991A, Hamlib model 1035" rig=ft991a
+check 0 "snr         +4.0 dB in 2500 Hz"             snr=4
 check 0 "personality: Icom IC-705, Hamlib model 3085" rig=ic705
 
 [ "$fail" -eq 0 ] && echo "PASS" || echo "FAILED"

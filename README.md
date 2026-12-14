@@ -1,10 +1,10 @@
 # esp32-mock-rig
 
-A ham radio that isn't one. ESP32-S3 firmware that plugs into a computer or an Android phone over USB and shows up as a transceiver with a built-in sound card and CAT port, an Icom IC-705 or a Xiegu G90, so any software that drives a radio through Hamlib, or speaks CI-V itself, and takes audio from a sound card (WSJT-X, fldigi, VARA, Data2G and the like) drives it exactly as it would a real rig. Nothing in the firmware is specific to one modem. There is no RF. What the mock adds is a controllable channel: loopback, a parrot that plays your transmission back, noise at a set SNR, HF fading, and a link between two boards, so that two stations on one bench can hold a real ARQ session over a fake radio path.
+A ham radio that isn't one. ESP32-S3 firmware that plugs into a computer or an Android phone over USB and shows up as a transceiver with a built-in sound card and CAT port, an Icom IC-705, a Xiegu G90 or a Yaesu FT-991A, so any software that drives a radio through Hamlib, or speaks its CAT protocol itself, and takes audio from a sound card (WSJT-X, fldigi, VARA, Data2G and the like) drives it exactly as it would a real rig. Nothing in the firmware is specific to one modem. There is no RF. What the mock adds is a controllable channel: loopback, a parrot that plays your transmission back, noise at a set SNR, HF fading, and a link between two boards, so that two stations on one bench can hold a real ARQ session over a fake radio path.
 
 ![The web console: the radio imitated, chosen in the header (here an Icom IC-705), and its front panel with VFOs, mode and filter, switches, levels and meters](docs/images/console-radio-panel.png)
 
-*The board's web console. The header chooses the radio to imitate, an IC-705 or a G90, and the front panel below is that radio's. It's built from that radio's own CAT tables. What a program sets over CAT shows up here, and a change made here goes through the same CAT parser, so the program sees it on its next poll.*
+*The board's web console. The header chooses the radio to imitate, an IC-705, a G90 or an FT-991A, and the front panel below is that radio's. It's built from that radio's own CAT tables. What a program sets over CAT shows up here, and a change made here goes through the same CAT parser, so the program sees it on its next poll.*
 
 ## What works
 
@@ -12,6 +12,7 @@ Tested on ESP32-S3 boards on macOS 15 and an Android phone (Android 16). The sof
 
 - **One USB device, two functions.** A 48 kHz mono sound card and a CDC serial port. macOS and Android both enumerate it and stream audio both ways; the loopback is bit-exact.
 - **CAT as an IC-705 or a G90.** On the boards, `rigctl -m 3085` and `-m 3088` read and set frequency, mode and PTT with no Hamlib errors, and in the end-to-end test Data2G drove the radio through Hamlib. On the desktop, the same parser passes a wider `rigctl` sweep (levels, VFOs, split). The radio imitated is chosen at run time and kept in flash.
+- **CAT as an FT-991A** (Hamlib model 1035), in Yaesu's own ASCII commands. It passes the same kind of `rigctl` sweep on the desktop, with Hamlib 4.7.2; it has not been tried on a board yet.
 - **PTT** from CAT, a serial control line (RTS or DTR) or VOX, plus a key on the web console's front panel that a controller can see but not release.
 - **A receive channel**: monitor (loopback), radio (muted while keyed), parrot (record each transmission, play it back after), and link (hear another board). Noise is on at power-up, at 10 dB SNR in 2500 Hz; in the end-to-end test Data2G measured 9.8 to 11.4 dB against it. HF fading uses the condition names and numbers of Data2G's own simulator (tested on the desktop, not yet on the boards).
 - **Two boards linked over ESP-NOW** (or, not yet tried, three wires between their UARTs): 12 kHz audio in 10 ms packets with a jitter buffer and clock-drift correction. In testing no packet was lost. Two linked boards share one channel, so the path fades alike both ways.
@@ -89,7 +90,7 @@ make -C host rigctl
 
 ## Using it
 
-Point the modem program at the board's serial port and sound card as you would for the real radio: Hamlib model 3085 for the IC-705, or 3088 for the G90. The serial speed doesn't matter. Another CI-V radio can be added as a module of its own: see [ADDING_A_RADIO.md](ADDING_A_RADIO.md).
+Point the modem program at the board's serial port and sound card as you would for the real radio: Hamlib model 3085 for the IC-705, 3088 for the G90, or 1035 for the FT-991A. The serial speed doesn't matter. Another radio that speaks CI-V or Yaesu's ASCII commands can be added as a module of its own: see [ADDING_A_RADIO.md](ADDING_A_RADIO.md).
 
 ```bash
 rigctl -m 3085 -r /dev/ttyACM0
@@ -109,6 +110,7 @@ Some useful settings:
 | `route=parrot period=15` | Record each transmission and play it back one FT8 slot later. |
 | `route=link` | Hear the other board, when both radios are on the same frequency. |
 | `rig=g90` | Become a Xiegu G90, kept through restarts. |
+| `rig=ft991a` | Become a Yaesu FT-991A. `mockctl.py` goes on working, and `rig=ic705` changes back. |
 | `vox=on keep` | Key on transmit audio, and keep the settings for power-up. |
 
 **Web console.** The board joins the Wi-Fi network given in its own console or in `idf.py menuconfig`. With none, it hosts `mockradio-xxxx` (password `mockradio`), with the console at `http://192.168.4.1/`. Once joined, the console is at `http://mockradio-xxxx.local/`. It has no login, so keep it on a network you trust. Two boards link over ESP-NOW when they are on the same Wi-Fi channel: join both to the same network.
@@ -142,7 +144,7 @@ make -C host radio-sim
 
 - No RF and no analog audio: it is for testing software, not for operating.
 - It is functionally equivalent to each radio's USB port, not a copy of it: one sound card and one serial port, with its own USB IDs (pid.codes test VID `1209`). Software that picks devices by name or ID will see different ones.
-- The G90 personality is built from Xiegu's CAT manual and Hamlib's source, never compared with a real G90.
+- The G90 personality is built from Xiegu's CAT manual and Hamlib's source, never compared with a real G90. The FT-991A's is built from Yaesu's CAT manual and Hamlib's source, never compared with a real FT-991A.
 - Tested so far on macOS 15 and Android 16; Linux and Windows are not yet tried.
 
 ## Documents

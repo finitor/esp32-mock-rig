@@ -1,12 +1,12 @@
 # Adding a radio
 
-The mock imitates a radio through a personality: one module of constant tables that says what makes that radio different over CAT. This file is the procedure for adding one. Why the parts are shaped as they are is in [DESIGN.md](DESIGN.md), under [CAT emulation: Icom CI-V](DESIGN.md#cat-emulation-icom-ci-v).
+The mock imitates a radio through a personality: one module of constant tables that says what makes that radio different over CAT. This file is the procedure for adding one. Why the parts are shaped as they are is in [DESIGN.md](DESIGN.md), under [CAT emulation](DESIGN.md#cat-emulation).
 
 A new radio is a new module, a line in a few lists, tests, and a section in the design. The CI-V core, the mock's own controls, the web console and its page are not changed.
 
 ## Before starting
 
-- **The radio must speak Icom CI-V.** The core (`cat_civ`) parses CI-V frames and nothing else. A radio with another protocol (Kenwood's or Yaesu's ASCII commands) is not a personality; it would need a core of its own.
+- **The radio must speak Icom CI-V or Yaesu's ASCII commands.** For CI-V follow the steps as they stand. For a Yaesu with commands like `FA014250000;` also read [A Yaesu radio](#a-yaesu-radio). Another protocol (Kenwood's, Elecraft's, an older Yaesu's five-byte commands) needs a module of its own beside `cat_yaesu` first, which is a design change.
 - **It needs a Hamlib model number of its own.** The number is how the radio is chosen everywhere: the mock's control `60`, the choice kept in flash, `/api/rig` in the web console. No two personalities may share one, and it must be at most 9999, because `60` carries it as four BCD digits.
 - **Every fact needs a source.** The maker's CI-V table, Hamlib's backend for the radio, or a logged session with the radio or with Hamlib. Mark each reply in the module with where it comes from, as [rig_g90.c](components/rig_g90/rig_g90.c) does, and leave out what has no source: a function stays a plain switch and a meter a raw number sooner than being named from memory.
 
@@ -67,6 +67,15 @@ The core's state has room for 32 levels, 32 functions, 16 meters and 8 menu sett
 
 Do not change `cat_civ` to suit the radio, and do not name the radio there. If the core lacks a command that several radios share, add it to the core behind a capability bit; if only this radio has it, it goes in `extra`.
 
+### A Yaesu radio
+
+The module is tables here too, after [rig_ft991a.c](components/rig_ft991a/rig_ft991a.c), with `REQUIRES cat_civ cat_yaesu`:
+
+- Point `text` at `yaesu_text`, `extra` at `yaesu_panel`, `power_up` at `yaesu_power_up`, set `text_end` to `';'`, and point `text_tables` at a `yaesu_tables_t` ([cat_yaesu.h](components/cat_yaesu/include/cat_yaesu.h)): the `ID;` answer, the modes of `MD0`, the frequency each `BS` band goes to, and the items.
+- An item is a command that holds one number: the letters and fixed digits before the value, how many digits, the range and the step. As a level or a function it is tied by a number to an entry of `levels` or `funcs`, which is what the front panel shows; those numbers are the mock's own. There is room for 77 items.
+- The commands `cat_yaesu` answers in code are listed at the top of its header, and were written for the FT-991A. Check each against the new radio's manual: digits and answers differ between Yaesu's radios (`IF`, `SH`, `FT` and `RM` among them). What differs belongs in `yaesu_tables_t`, not in a test for the radio's name.
+- In step 1, run Hamlib against the FT-991A's personality instead: `host/build/civ_pty -m 1035 host/build/civ`.
+
 ## 3. Register it
 
 | Where | Change |
@@ -85,8 +94,8 @@ The Kconfig choice is only the radio a board starts as before it has been told; 
 
 - **[host/test_civ.c](host/test_civ.c):** add tests for the radio, as `test_g90_rigctl` and `test_g90_manual` are for the G90: the frames Hamlib was logged sending with the replies it accepted, then the rest of the radio's command table, then what the radio must refuse. Add the radio to the list in `test_panel_names` and raise its loop's count.
 - **[host/rigctl_check.sh](host/rigctl_check.sh):** have the new model choose its own personality (the `RIG=` lines), and add a block of `check` lines with what `rigctl` prints for this radio. Add a `MODEL=<model> ./rigctl_check.sh` line to the `rigctl` target in the Makefile.
-- **[host/mockctl_check.sh](host/mockctl_check.sh):** the check for a wrong name expects the text "rig is ic705 or g90", which lists every name in `RIGS` and so changes. Add a check that `rig=<name>` is taken.
-- **[host/tools/console_sim.py](host/tools/console_sim.py):** its check expects two radios in `/api/info` (`len(info["rigs"]) == 2`); raise the count.
+- **[host/mockctl_check.sh](host/mockctl_check.sh):** the check for a wrong name expects the text "rig is ic705 or g90 or ft991a", which lists every name in `RIGS` and so changes. Add a check that `rig=<name>` is taken.
+- **[host/tools/console_sim.py](host/tools/console_sim.py):** its check expects three radios in `/api/info` (`len(info["rigs"]) == 3`); raise the count.
 
 `host/test_ctl.c` and `host/test_console.c` hold lists of their own and need no change.
 

@@ -1,18 +1,19 @@
 /*
- * civ_pty: run the CI-V core behind a pseudo-terminal on the development
+ * civ_pty: run the CAT core behind a pseudo-terminal on the development
  * machine, so real Hamlib can talk to it with no radio and no ESP32.
  *
  *   civ_pty [-q] [-m <Hamlib model>] <link-path>
  *
  * The personality is the IC-705 (3085) unless -m names another (3088, the
- * G90).
+ * G90; 1035, the FT-991A).
  *
  * Creates <link-path> as a symlink to the pty's device, then serves until
  * killed. Point rigctl at the link:
  *
  *   rigctl -m 3085 -r <link-path> -vvvv
  *
- * Every frame is logged to stderr in hex unless -q is given.
+ * Every frame is logged to stderr unless -q is given: CI-V in hex, the lines
+ * of a radio that takes text as they are.
  *
  * The mock's own controls answer at address F0 as in the firmware, so
  * tools/mockctl.py can be tried against it too.
@@ -36,6 +37,7 @@
 #include "cat_civ.h"
 #include "clip_store.h"
 #include "mock_ctl.h"
+#include "rig_ft991a.h"
 #include "rig_g90.h"
 #include "rig_ic705.h"
 
@@ -46,6 +48,12 @@ static const char *g_link;
 static void hex(const char *tag, const uint8_t *b, size_t n)
 {
     if (g_quiet) return;
+    bool text = n > 0;
+    for (size_t i = 0; i < n; i++) text = text && b[i] >= 0x20 && b[i] < 0x7F;
+    if (text) { /* never CI-V, whose frames begin with FE */
+        fprintf(stderr, "%s %.*s\n", tag, (int)n, (const char *)b);
+        return;
+    }
     fprintf(stderr, "%s", tag);
     for (size_t i = 0; i < n; i++) fprintf(stderr, " %02x", b[i]);
     fprintf(stderr, "\n");
@@ -163,12 +171,15 @@ int main(int argc, char **argv)
         g_quiet = 1;
         arg++;
     }
-    const civ_rig_t *rig = &rig_ic705;
+    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90, &rig_ft991a};
+    const civ_rig_t *rig = rigs[0];
     if (arg + 1 < argc && strcmp(argv[arg], "-m") == 0) {
         int model = atoi(argv[arg + 1]);
-        if (model == rig_g90.hamlib_model) {
-            rig = &rig_g90;
-        } else if (model != rig_ic705.hamlib_model) {
+        rig = NULL;
+        for (size_t i = 0; i < sizeof rigs / sizeof rigs[0]; i++) {
+            if (rigs[i]->hamlib_model == model) rig = rigs[i];
+        }
+        if (!rig) {
             fprintf(stderr, "no personality for Hamlib model %s\n", argv[arg + 1]);
             return 2;
         }
@@ -223,7 +234,6 @@ int main(int argc, char **argv)
     mock_ctl_set_board(&ctl, &board);
 
     civ_t civ;
-    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90};
     civ_init(&civ, rig, tx, on_ptt, NULL);
     civ_set_private(&civ, MOCK_CTL_ADDR, mock_ctl_command, &ctl);
     mock_ctl_set_rigs(&ctl, &civ, rigs, sizeof rigs / sizeof rigs[0], NULL, NULL);

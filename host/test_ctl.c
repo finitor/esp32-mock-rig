@@ -10,6 +10,7 @@
 #include "audio_engine.h"
 #include "cat_civ.h"
 #include "mock_ctl.h"
+#include "rig_ft991a.h"
 #include "rig_g90.h"
 #include "rig_ic705.h"
 
@@ -951,7 +952,7 @@ static void rig_changed(void *ctx, const civ_rig_t *rig)
 
 static void test_personality(void)
 {
-    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90};
+    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90, &rig_ft991a};
 
     /* Without a list of personalities it can be read and not set. */
     fresh();
@@ -960,7 +961,7 @@ static void test_personality(void)
     CHECK(mock_ctl_rig(&g_ctl) == NULL && !mock_ctl_select_rig(&g_ctl, 3088));
 
     g_rig_changes = 0;
-    mock_ctl_set_rigs(&g_ctl, &g_civ, rigs, 2, rig_changed, NULL);
+    mock_ctl_set_rigs(&g_ctl, &g_civ, rigs, 3, rig_changed, NULL);
     CHECK(mock_ctl_rig(&g_ctl) == &rig_ic705);
     EXPECT("fe fe a4 e0 05 00 00 20 44 01 fd", "fe fe e0 a4 fb fd"); /* 144.2 MHz, an IC-705 frequency */
     EXPECT("fe fe f0 e0 12 01 25 01 fd", OK);                        /* and a setting of the mock's */
@@ -1002,6 +1003,17 @@ static void test_personality(void)
     EXPECT("fe fe f0 e0 01 fd", OK);
     CHECK(mock_ctl_rig(&g_ctl) == &rig_g90 && near(config().snr_db, 10.0f, 0.001f));
     CHECK(!mock_ctl_select_rig(&g_ctl, 3073) && mock_ctl_rig(&g_ctl) == &rig_g90);
+
+    /* To a radio that speaks text: the mock's own controls still answer on
+     * the same port, so there is a way back. */
+    EXPECT("fe fe f0 e0 60 10 35 fd", OK);
+    CHECK(mock_ctl_rig(&g_ctl) == &rig_ft991a);
+    EXPECT("fe fe f0 e0 00 fd", "fe fe e0 f0 00 01 10 35 fd");
+    EXPECT("fe fe 70 e0 19 00 fd", "");
+    EXPECT("49 44 3b", "49 44 30 36 37 30 3b"); /* ID; ID0670; */
+    EXPECT("fe fe f0 e0 60 30 88 fd", OK);
+    EXPECT("49 44 3b", "");
+    g_rig_changes = 3;
 
     /* The new radio starts in receive: its front panel's key is released.
      * Choosing the radio it already is changes nothing. */

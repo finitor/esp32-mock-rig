@@ -502,7 +502,7 @@ def check(port, port_b, sim, cat):
     info = json.loads(call("GET", "/api/info")[1])
     t = json.loads(call("GET", "/api/telemetry")[1])
     expect("become a G90", status == 200 and info["rig"] == "Xiegu G90" and info["hamlib"] == 3088
-           and t["hamlib"] == 3088 and len(info["rigs"]) == 2)
+           and t["hamlib"] == 3088 and len(info["rigs"]) == 3)
     reply = json.loads(sim.ask("a civ fe fe 70 e0 19 00 fd")[1])
     expect("the G90 answers CAT", reply == "fe fe e0 70 19 00 70 fd")
     r = radio()
@@ -511,6 +511,19 @@ def check(port, port_b, sim, cat):
            and item(r, "funcs", "AGC")["choices"] == ["off", "fast", "middle", "slow"] and len(r["levels"]) == 6)
     status, body = call("POST", "/api/radio", '{"op":"equal"}')
     expect("refuse what the G90 cannot do", status == 409 and "G90" in json.loads(body)["error"])
+    status, body = call("POST", "/api/rig", '{"hamlib":1035}')
+    r = radio()
+    expect("become an FT-991A", status == 200 and r["rig"] == "Yaesu FT-991A" and not r["can"]["civ"] and "C4FM" in r["modes"])
+    status, body = call("POST", "/api/radio", '{"freq":7074000,"mode":"LSB","data":true}')
+    fd = os.open(cat, os.O_RDWR | os.O_NOCTTY)
+    tty.setraw(fd)
+    os.write(fd, b"FA;MD0;")
+    got = b""
+    end = time.monotonic() + 3
+    while got.count(b";") < 2 and time.monotonic() < end:
+        got += os.read(fd, 64)
+    os.close(fd)
+    expect("the FT-991A answers CAT in text, as its panel was set", status == 200 and got == b"FA007074000;MD08;")
     status, body = call("POST", "/api/rig", '{"hamlib":2028}')
     expect("refuse a radio the mock is not", status == 409 and "2028" in json.loads(body)["error"])
     status, body = call("POST", "/api/rig", '{"hamlib":3085}')

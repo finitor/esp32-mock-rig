@@ -782,6 +782,8 @@ size_t console_radio_json(const civ_t *c, char *buf, size_t cap)
     out_bool(&o, rig_has(c, CIV_CAP_DATA_MODE));
     out_f(&o, ",\"equal\":");
     out_bool(&o, rig_has(c, CIV_CAP_VFO_EQUAL));
+    out_f(&o, ",\"civ\":");
+    out_bool(&o, rig->text == NULL);
 
     out_f(&o, "},\"duplex\":");
     if (rig_has(c, CIV_CAP_DUPLEX) && c->duplex >= 0x10 && c->duplex <= 0x12) {
@@ -1249,6 +1251,7 @@ void console_mode_name(uint8_t mode, bool data, char *out, size_t cap)
     } modes[] = {
         {0x00, "LSB"}, {0x01, "USB"}, {0x02, "AM"},   {0x03, "CW"},     {0x04, "RTTY"},
         {0x05, "FM"},  {0x06, "WFM"}, {0x07, "CW-R"}, {0x08, "RTTY-R"}, {0x17, "DV"},
+        {CIV_MODE_C4FM, "C4FM"},
     };
     for (size_t i = 0; i < ARRAY_LEN(modes); i++) {
         if (modes[i].mode == mode) {

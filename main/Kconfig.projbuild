@@ -14,6 +14,8 @@ menu "Mock radio: the radio imitated"
             bool "Icom IC-705 (Hamlib model 3085)"
         config MOCK_RIG_G90
             bool "Xiegu G90 (Hamlib model 3088)"
+        config MOCK_RIG_FT991A
+            bool "Yaesu FT-991A (Hamlib model 1035)"
     endchoice
 
 endmenu

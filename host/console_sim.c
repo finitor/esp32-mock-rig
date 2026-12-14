@@ -43,6 +43,7 @@
 #include "coord.h"
 #include "link.h"
 #include "mock_ctl.h"
+#include "rig_ft991a.h"
 #include "rig_g90.h"
 #include "rig_ic705.h"
 
@@ -203,7 +204,7 @@ static void board_init(board_t *b, int index)
     ae_config_defaults(&power_up);
     ae_configure(&b->engine, &power_up);
     mock_ctl_init(&b->ctl, &b->engine, &power_up);
-    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90};
+    static const civ_rig_t *const rigs[] = {&rig_ic705, &rig_g90, &rig_ft991a};
     civ_init(&b->civ, &rig_ic705, civ_tx, on_ptt, b);
     civ_set_private(&b->civ, MOCK_CTL_ADDR, mock_ctl_command, &b->ctl);
     mock_ctl_set_rigs(&b->ctl, &b->civ, rigs, sizeof rigs / sizeof rigs[0], NULL, NULL);

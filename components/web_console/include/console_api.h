@@ -96,7 +96,8 @@ console_result_t console_clip_apply(mock_ctl_t *m, const char *json, char *err, 
  *   {"rig":"Icom IC-705","hamlib":3085,"gen":2166136261,
  *    "vfo":"A","split":false,
  *    "a":{"freq":14074000,"mode":"USB","data":true,"filter":1},"b":{...},
- *    "modes":["LSB","USB",...],"filters":3,"can":{"data":true,"equal":true},
+ *    "modes":["LSB","USB",...],"filters":3,
+ *    "can":{"data":true,"equal":true,"civ":true},
  *    "duplex":"simplex","rit":{"on":false,"hz":0},"tuner":false,
  *    "att":{"on":false,"byte":"00","set":true},"step":"00","width":"34","power":true,
  *    "rx":[[30000,199999999],...],"tx":[[1800000,2000000],...],
@@ -105,8 +106,9 @@ console_result_t console_clip_apply(mock_ctl_t *m, const char *json, char *err, 
  *    "meters":[{"id":"15.02","name":"S-meter","value":12,"max":255},...]}
  *
  * What the radio lacks is null (duplex, rit, tuner, att, step, width,
- * power). An item's id is its CI-V command and sub-command. "gen" is
- * civ_state_hash(), which the telemetry carries too ("rgen").
+ * power). An item's id is its CI-V command and sub-command; for a radio that
+ * speaks another protocol ("civ":false) it is a number of the mock's own.
+ * "gen" is civ_state_hash(), which the telemetry carries too ("rgen").
  *
  * A change is a flat object of any of: "freq" (Hz, the selected VFO), "vfo"
  * ("A"/"B"), "op" ("equal": the selected VFO into the other; "swap"), "mode",

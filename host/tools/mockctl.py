@@ -12,7 +12,7 @@ itself (see components/mock_ctl/include/mock_ctl.h). No radio is involved.
     mockctl.py -p PORT forget                 power up with the build's settings again
     mockctl.py -p PORT replay                 play the parrot's recording again
 
-    mockctl.py -p PORT rig=g90                become a Xiegu G90 (or rig=ic705)
+    mockctl.py -p PORT rig=g90                become a Xiegu G90 (or ic705, ft991a)
     mockctl.py -p PORT clip-save=1            keep the parrot's recording as clip 1
     mockctl.py -p PORT clip-play=1            replay clip 1 as receive audio
     mockctl.py -p PORT clip-erase=1           empty clip 1
@@ -21,7 +21,8 @@ Clips are recordings kept in the board's flash. Saving a long one takes many
 seconds and disturbs audio while it lasts; show says when it is done.
 
 The radio imitated:
-    rig=ic705|g90         Icom IC-705 (Hamlib model 3085) or Xiegu G90 (3088).
+    rig=ic705|g90|ft991a  Icom IC-705 (Hamlib model 3085), Xiegu G90 (3088) or
+                          Yaesu FT-991A (1035, as an FT-991).
                           The new radio starts from its power-up state, and
                           the board remembers the choice. Programs using the
                           port must be set to the same radio.
@@ -96,7 +97,8 @@ WIFI_REASONS = {2: "authentication expired", 8: "left", 15: "4-way handshake tim
                 204: "handshake timeout", 205: "connection failed", 210: "no network with a compatible security",
                 211: "no network in the auth mode threshold", 212: "no network in the RSSI threshold"}
 # name: (Hamlib model, what to call it)
-RIGS = {"ic705": (3085, "Icom IC-705"), "g90": (3088, "Xiegu G90")}
+RIGS = {"ic705": (3085, "Icom IC-705"), "g90": (3088, "Xiegu G90"),
+        "ft991a": (1035, "Yaesu FT-991A")}
 PTT_SOURCES = ((0x01, "CAT"), (0x02, "control line"), (0x04, "VOX"), (0x08, "front panel"))
 FLAG_RX_MUTED, FLAG_GAIN_LIMITED = 0x01, 0x02
 PARROT_STATES = ("idle", "recording", "waiting to replay", "playing")
@@ -140,6 +142,7 @@ REFUSALS = {
     "route=link": "this mock was built without the link",
     "rig=ic705": "this mock has no IC-705 personality",
     "rig=g90": "this mock has no G90 personality: is its firmware older than this tool?",
+    "rig=ft991a": "this mock has no FT-991A personality: is its firmware older than this tool?",
 }
 
 

@@ -4,6 +4,13 @@
  * Portable C with no ESP-IDF dependencies. Bytes in through civ_feed(),
  * reply bytes out through a callback. Everything that differs between
  * radios lives in a personality (civ_rig_t); this core never names a radio.
+ *
+ * The core also keeps the radio's state, and the front panel works on it
+ * through the CI-V commands (civ_local). A radio whose own CAT is lines of
+ * text and not CI-V uses both: its personality has a text handler, which
+ * turns each line into changes of the same state (see civ_rig_t.text). Such
+ * a radio does not answer CI-V on the wire; only the private address, the
+ * device's own controls, still does.
  */
 #ifndef CAT_CIV_H
 #define CAT_CIV_H
@@ -26,6 +33,11 @@ extern "C" {
 #define CIV_MAX_FUNCS  32
 #define CIV_MAX_METERS 16
 #define CIV_MAX_SETTINGS 8
+#define CIV_MAX_REGS     96 /* a text radio's own state: civ.reg */
+
+/* A mode CI-V has no number for. Not an Icom code: it exists only inside the
+ * mock, for personalities whose CAT is not CI-V. */
+#define CIV_MODE_C4FM 0x80
 
 typedef struct civ civ_t;
 
@@ -129,6 +141,21 @@ typedef struct civ_rig {
 
     /* Radio-specific commands, tried before the core. May be NULL. */
     civ_result_t (*extra)(civ_t *c, const civ_frame_t *f);
+
+    /* For a radio whose CAT is lines of text. NULL: the radio speaks CI-V.
+     *
+     * text gets each line received, without text_end, which ends it. It is
+     * not terminated with a zero. Control characters between lines are left
+     * out. It answers with civ_send_text(), and counts a line taken in
+     * silence in frames_ok itself. extra then sees only the front panel's
+     * commands (civ_local). */
+    void (*text)(civ_t *c, const char *line, size_t len);
+    char text_end;
+    const void *text_tables; /* the text protocol's own tables */
+
+    /* Called last when the radio is switched on, with everything else at its
+     * power-up state and civ.reg all zero. May be NULL. */
+    void (*power_up)(civ_t *c);
 } civ_rig_t;
 
 typedef struct {
@@ -163,6 +190,11 @@ struct civ {
     bool in_frame;
     bool overflow;
 
+    /* the line being received, for a radio that takes text */
+    char text[CIV_MAX_FRAME];
+    size_t text_len;
+    bool text_overflow;
+
     /* a command run by civ_local(): its reply is noted here and not sent */
     bool local;
     bool local_replied;
@@ -186,6 +218,7 @@ struct civ {
     uint16_t meter[CIV_MAX_METERS];
     uint16_t func[CIV_MAX_FUNCS];
     uint8_t setting[CIV_MAX_SETTINGS];
+    uint16_t reg[CIV_MAX_REGS]; /* whatever else a text radio keeps */
 
     /* counters, for tests and diagnostics */
     uint32_t frames_ok;
@@ -227,6 +260,10 @@ void civ_set_ptt(civ_t *c, bool on);
 /* Drive a 15 xx meter (for example the S-meter from the audio engine). */
 bool civ_set_meter(civ_t *c, uint8_t sub, uint16_t value);
 
+/* Tune a VFO (0 = A). False, and nothing changed, if the radio does not
+ * cover the frequency. */
+bool civ_set_freq(civ_t *c, int vfo, uint64_t hz);
+
 /* Whether a 15 xx item is a status of one byte, 00 or 01 (squelch open, tone
  * squelch open, overflow), and not a meter of 0000 to 0255. */
 bool civ_meter_is_status(uint8_t sub);
@@ -265,6 +302,10 @@ void civ_reply_ng(civ_t *c, const civ_frame_t *f);
  * payload starts with the command byte. Nothing is sent if the frame would
  * be longer than CIV_MAX_FRAME. */
 void civ_reply(civ_t *c, const civ_frame_t *f, const uint8_t *payload, size_t len);
+
+/* Send a line of text as it is given, its end included: for a text handler.
+ * ok says whether it counts as a command answered or one refused. */
+void civ_send_text(civ_t *c, const char *line, size_t len, bool ok);
 
 /* Frequency BCD, least significant byte first (CI-V wire order). */
 bool civ_bcd_le_to_u64(const uint8_t *bcd, size_t nbytes, uint64_t *out);
